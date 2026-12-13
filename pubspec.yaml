@@ -2,7 +2,7 @@ name: jhentai
 description: Unofficial JHenTai derivative with Bilingual Lite translation
 
 publish_to: 'none'
-version: 8.0.16-bilingual.6-ocr.1+340
+version: 8.0.18-babel.1+341
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
