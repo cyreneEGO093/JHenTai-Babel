@@ -36,7 +36,7 @@ def write_zip(target, files):
         for path, name in sorted(files, key=lambda item: item[1]):
             archive.write(path, name)
 
-docs = ['LICENSE', 'NOTICE', 'README.md', 'BUILDING.md', 'PRIVACY.bilingual.md', 'assets/icon/JHenTai_512.png']
+docs = ['LICENSE', 'NOTICE', 'README.md', 'BUILDING.md', 'PRIVACY.bilingual.md', 'assets/icon/JHenTai_512.png', 'docs/ocr-manga-comparison.zh-CN.md']
 current_dart = {item['package'] for item in json.loads((root / 'LICENSES/dependency-inventory.json').read_text())}
 current_android = {f'{item["group"]}_{item["name"]}_{item["version"]}' for item in json.loads((root / 'LICENSES/android-dependencies.json').read_text())}
 def current_notice(name):
