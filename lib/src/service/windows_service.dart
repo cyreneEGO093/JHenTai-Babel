@@ -52,7 +52,7 @@ class WindowService with JHLifeCircleBeanErrorCatch implements JHLifeCircleBean 
         size: Size(windowWidth, windowHeight),
         backgroundColor: Colors.transparent,
         skipTaskbar: false,
-        title: 'JHenTai · 双语轻译',
+        title: 'JHenTai-Babel',
         titleBarStyle: GetPlatform.isWindows ? TitleBarStyle.hidden : TitleBarStyle.normal,
       );
 

@@ -91,12 +91,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "Bilingual Lite contributors" "\0"
-            VALUE "FileDescription", "JHenTai Bilingual Lite (Unofficial)" "\0"
+            VALUE "FileDescription", "JHenTai-Babel (Unofficial)" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "jhentai_bilingual" "\0"
+            VALUE "InternalName", "JHenTai-Babel" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2022 top.jtmonster; modifications (C) 2026 Bilingual Lite contributors. GPL-3.0-only derivative." "\0"
-            VALUE "OriginalFilename", "jhentai_bilingual.exe" "\0"
-            VALUE "ProductName", "JHenTai Bilingual Lite" "\0"
+            VALUE "OriginalFilename", "JHenTai-Babel.exe" "\0"
+            VALUE "ProductName", "JHenTai-Babel" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

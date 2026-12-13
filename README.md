@@ -1,4 +1,6 @@
-# JHenTai · 双语轻译（非官方衍生版）
+<img src="assets/icon/JHenTai_512.png" width="96" alt="JHenTai-Babel">
+
+# JHenTai-Babel（非官方衍生版）
 
 在 JHenTai 的原生 Flutter 阅读器中加入 Bilingual Lite 的 BYOK 漫画与文本翻译。
 优先支持 Windows x64 和 Android；不需要在应用内安装浏览器扩展。默认使用视觉 API；Android 另有可选的本地 OCR 实验模式，无需 Python 或外置 OCR 服务。
@@ -8,7 +10,7 @@
 上游 JHenTai 与第三方代码保留原作者署名和许可证；上述声明仅指本衍生版新增及修改部分。
 项目不隶属于 JHenTai 上游维护者、OpenRouter 或模型供应商。请勿把衍生版的问题提交给上游作者。
 
-源码：[cyreneEGO093/jhentai-bilingual-lite](https://github.com/cyreneEGO093/jhentai-bilingual-lite) · [下载安装包与对应源码](https://github.com/cyreneEGO093/jhentai-bilingual-lite/releases)
+源码：[cyreneEGO093/JHenTai-Babel](https://github.com/cyreneEGO093/JHenTai-Babel) · [下载安装包与对应源码](https://github.com/cyreneEGO093/JHenTai-Babel/releases)
 
 ## 使用
 
@@ -49,7 +51,7 @@
 
 ## 安装与构建
 
-Windows 解压完整的 Windows 包后运行 `jhentai_bilingual.exe`，不要只复制 EXE。
+Windows 解压完整的 Windows 包后运行 `JHenTai-Babel.exe`，不要只复制 EXE。
 Android 安装与设备架构匹配的 APK。衍生版采用独立应用 ID，可与上游版本共存，不会自动迁移上游账号或下载配置。
 
 构建步骤见 [BUILDING.md](BUILDING.md)，隐私说明见 [PRIVACY.bilingual.md](PRIVACY.bilingual.md)。发行页同时提供应用源码、Dart 与 Android 依赖源码、原生源码补充包及许可证归档；构建时请使用对应版本的全部源码包。
@@ -58,7 +60,7 @@ Windows x64 与 Android arm64 提供安装包；已进行 Windows 与 Android �
 
 ## 来源与许可
 
-- JHenTai：官方仓库 [jiangtian616/JHenTai](https://github.com/jiangtian616/JHenTai)，基础版本 `v8.0.16+334`，原有代码采用 Apache-2.0。
+- JHenTai：官方仓库 [jiangtian616/JHenTai](https://github.com/jiangtian616/JHenTai)，基础版本 `v8.0.18+341`，原有代码采用 Apache-2.0。
 - Bilingual Lite：[cyreneEGO093/bilingual-lite](https://github.com/cyreneEGO093/bilingual-lite)，初始移植基础为 `v0.6.0`，现同步至 `v0.6.2` 中适用的功能，GPL-3.0-only。浏览器弹窗和 X 网页 DOM 修复不适用于本原生应用。
 - 本组合衍生版整体按 **GPL-3.0-only** 分发，保留上游 Apache-2.0 及第三方声明；不把上游原始代码的许可改写为仅 GPL。
 - 具体提交、修改范围和版权声明见 [NOTICE](NOTICE)，依赖许可副本在 `LICENSES/`，本次分发复核见 [LICENSES/REVIEW.md](LICENSES/REVIEW.md)。

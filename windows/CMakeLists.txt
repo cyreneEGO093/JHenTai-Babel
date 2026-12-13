@@ -2,7 +2,7 @@
 cmake_minimum_required(VERSION 3.14)
 project(jhentai LANGUAGES CXX)
 
-set(BINARY_NAME "jhentai_bilingual")
+set(BINARY_NAME "JHenTai-Babel")
 
 cmake_policy(SET CMP0063 NEW)
 

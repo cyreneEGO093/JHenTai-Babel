@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
           xmlns:tools="http://schemas.android.com/tools" package="io.github.cyreneego093.jhentai.bilingual">
     <application
-            android:label="JHenTai · 双语轻译"
+            android:label="JHenTai-Babel"
             android:allowBackup="false"
             android:networkSecurityConfig="@xml/network_security_config"
             android:name="${applicationName}"

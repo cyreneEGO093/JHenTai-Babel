@@ -18,7 +18,7 @@ class _SettingAboutPageState extends State<SettingAboutPage> {
   String version = '';
   String buildNumber = '';
   String author = '酱天小禽兽(JTMonster)';
-  String gitRepo = 'https://github.com/cyreneEGO093/jhentai-bilingual-lite';
+  String gitRepo = 'https://github.com/cyreneEGO093/JHenTai-Babel';
   String helpPage = 'https://github.com/jiangtian616/JHenTai/wiki';
 
   @override
@@ -37,7 +37,7 @@ class _SettingAboutPageState extends State<SettingAboutPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(centerTitle: true, title: const Text('JHenTai · 双语轻译')),
+      appBar: AppBar(centerTitle: true, title: const Text('JHenTai-Babel')),
       body: ListView(
         padding: const EdgeInsets.only(top: 16),
         children: [
@@ -48,7 +48,7 @@ class _SettingAboutPageState extends State<SettingAboutPage> {
           ListTile(
               title: const Text('开源许可'),
               onTap: () => showLicensePage(
-                  context: context, applicationName: 'JHenTai Bilingual Lite')),
+                  context: context, applicationName: 'JHenTai-Babel')),
           ListTile(
               title: Text('version'.tr),
               subtitle: Text(version.isEmpty

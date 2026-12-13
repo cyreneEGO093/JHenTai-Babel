@@ -1,4 +1,4 @@
-JHenTai Bilingual Lite - unofficial derivative
+JHenTai-Babel - unofficial derivative
 
 This combined derivative is distributed under GPL-3.0-only (see LICENSE).
 This does not revoke the original licenses on upstream components.
@@ -6,7 +6,7 @@ This does not revoke the original licenses on upstream components.
 JHenTai
 Copyright (C) 2022 and later top.jtmonster / jiangtian616 and contributors.
 Upstream: https://github.com/jiangtian616/JHenTai
-Base: v8.0.16+334, commit 1e23251d5efd4d93b0cacfe0f08b5a25fa3c7e31.
+Base: v8.0.18+341, commit fd6fde67346efcccefdaa9b6d94419229b2113ed.
 Licensed under Apache License 2.0; the original license is preserved in
 LICENSES/Apache-2.0.txt. Original source notices and acknowledgements remain.
 
@@ -21,6 +21,9 @@ Licensed under GPL-3.0-only. The API contracts, bounded request policies,
 custom prompts, terminology configuration, image preprocessing and overlay
 interaction have been adapted to Dart/Flutter, not embedded as WebExtension
 JavaScript in a WebView.
+
+JHenTai-Babel changes (2026-12-13): updated JHenTai through v8.0.18,
+new Babel speech-bubble artwork, app labels, repository and packaging names.
 
 Derivative changes (2026-10-07 to 2026-10-26), Bilingual Lite contributors:
 - Optional Android local OCR using ONNX Runtime 1.30.0, OpenCV 4.12.0,

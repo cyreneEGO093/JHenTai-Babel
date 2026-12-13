@@ -1,4 +1,10 @@
-# JHenTai Bilingual Lite
+# JHenTai-Babel
+
+## 8.0.18-babel.1+341
+
+- 同步上游 8.0.17 和 8.0.18，修复归档解锁的 403 与解析问题，优化阅读页滚动手势。
+- 应用名、图标、源码入口与打包文件名改为 JHenTai-Babel。正式 Android 应用 ID 沿用双语版。
+- 保留双语翻译与可选的 PP-OCRv6 small。此次未更换 OCR 引擎。
 
 ## 8.0.16-bilingual.4+338
 

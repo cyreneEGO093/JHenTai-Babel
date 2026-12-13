@@ -112,9 +112,9 @@ Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   // GPL-3.0-only derivative addition: make preserved notices readable in the app.
   LicenseRegistry.addLicense(() async* {
-    yield LicenseEntryWithLineBreaks(['JHenTai Bilingual Lite (derivative)'], await rootBundle.loadString('LICENSE'));
+    yield LicenseEntryWithLineBreaks(['JHenTai-Babel (derivative)'], await rootBundle.loadString('LICENSE'));
     yield LicenseEntryWithLineBreaks(['JHenTai (upstream)'], await rootBundle.loadString('LICENSES/Apache-2.0.txt'));
-    yield LicenseEntryWithLineBreaks(['JHenTai Bilingual Lite provenance'], await rootBundle.loadString('NOTICE'));
+    yield LicenseEntryWithLineBreaks(['JHenTai-Babel provenance'], await rootBundle.loadString('NOTICE'));
     yield LicenseEntryWithLineBreaks(['Android native dependencies'], await rootBundle.loadString('LICENSES/android-notices.txt'));
     yield LicenseEntryWithLineBreaks(['Windows native dependencies'], await rootBundle.loadString('LICENSES/windows-native-notices.txt'));
     for (final name in ['README.md', 'onnxruntime-LICENSE.txt', 'onnxruntime-ThirdPartyNotices.txt', 'opencv-LICENSE.txt', 'opencv-ThirdPartyNotices.txt', 'RapidOCR-LICENSE.txt', 'RapidOCR-model-card.md']) {
@@ -142,7 +142,7 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget app = GetMaterialApp(
-      title: 'JHenTai · 双语轻译',
+      title: 'JHenTai-Babel',
       themeMode: styleSetting.themeMode.value,
       theme: ThemeConfig.theme(styleSetting.lightThemeColor.value, Brightness.light),
       darkTheme: ThemeConfig.theme(styleSetting.darkThemeColor.value, Brightness.dark),

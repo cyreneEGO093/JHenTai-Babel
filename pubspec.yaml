@@ -1,5 +1,5 @@
 name: jhentai
-description: Unofficial JHenTai derivative with Bilingual Lite translation
+description: JHenTai-Babel, an unofficial JHenTai derivative with Bilingual Lite translation
 
 publish_to: 'none'
 version: 8.0.18-babel.1+341

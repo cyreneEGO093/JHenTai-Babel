@@ -1,6 +1,6 @@
 # 可复现构建说明
 
-源代码基础：JHenTai `1e23251d5efd4d93b0cacfe0f08b5a25fa3c7e31`。
+源代码基础：JHenTai v8.0.18 `fd6fde67346efcccefdaa9b6d94419229b2113ed`。
 使用 Flutter **3.44.8**（框架提交 `058e0af2c2b57e369d905a03ac9748b0ebf543c6`）及其 Dart **3.12.2**。
 该 SDK 的引擎源码版本为 `0cd610717bde95fd88343c64f81c11ba4e5c0010`，引擎构建产物标识为 `13ffd72b2f9a5ca4db2a74ea52d5353ec2e8f939`。
 固定版本 SDK 源码：[Flutter 框架与内置 Dart 工具](https://github.com/flutter/flutter/tree/058e0af2c2b57e369d905a03ac9748b0ebf543c6)，[Flutter 引擎源码](https://github.com/flutter/flutter/tree/0cd610717bde95fd88343c64f81c11ba4e5c0010/engine)。引擎的 `DEPS` 指定其 Dart 与原生第三方源代码版本；SDK/编译工具不随应用源码 ZIP 打包。

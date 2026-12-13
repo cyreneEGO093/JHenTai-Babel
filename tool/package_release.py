@@ -25,10 +25,10 @@ if output == root or output.is_relative_to(root):
     raise SystemExit('Use an output directory outside the source tree.')
 output.mkdir(parents=True, exist_ok=True)
 version = re.search(r'^version:\s*(\S+)', (root / 'pubspec.yaml').read_text(), re.M)[1]
-stem = f'jhentai-bilingual-lite-{version.replace("+", "-")}'
+stem = f'JHenTai-Babel-{version.replace("+", "-")}'
 windows = root / 'build/windows/x64/runner/Release'
 apk = args.android_apk.resolve()
-if not apk.is_file() or (not args.android_only and not (windows / 'jhentai_bilingual.exe').is_file()):
+if not apk.is_file() or (not args.android_only and not (windows / 'JHenTai-Babel.exe').is_file()):
     raise SystemExit('Requested native release builds must exist before packaging.')
 
 def write_zip(target, files):
@@ -36,7 +36,7 @@ def write_zip(target, files):
         for path, name in sorted(files, key=lambda item: item[1]):
             archive.write(path, name)
 
-docs = ['LICENSE', 'NOTICE', 'README.md', 'BUILDING.md', 'PRIVACY.bilingual.md']
+docs = ['LICENSE', 'NOTICE', 'README.md', 'BUILDING.md', 'PRIVACY.bilingual.md', 'assets/icon/JHenTai_512.png']
 current_dart = {item['package'] for item in json.loads((root / 'LICENSES/dependency-inventory.json').read_text())}
 current_android = {f'{item["group"]}_{item["name"]}_{item["version"]}' for item in json.loads((root / 'LICENSES/android-dependencies.json').read_text())}
 def current_notice(name):
