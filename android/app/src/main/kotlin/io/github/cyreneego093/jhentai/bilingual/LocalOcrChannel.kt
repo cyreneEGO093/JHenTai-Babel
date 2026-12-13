@@ -142,7 +142,7 @@ class LocalOcrChannel(context: Context, messenger: BinaryMessenger) {
             val env = OrtEnvironment.getEnvironment()
             env.setTelemetry(false)
             OrtSession.SessionOptions().use { options ->
-                options.setIntraOpNumThreads(2)
+                options.setIntraOpNumThreads(Runtime.getRuntime().availableProcessors().coerceIn(1, 4))
                 options.setInterOpNumThreads(1)
                 synchronized(lock) {
                     runOptions = OrtSession.RunOptions()
@@ -261,7 +261,7 @@ class LocalOcrChannel(context: Context, messenger: BinaryMessenger) {
         try {
             Imgproc.resize(crop, resized, Size(max(1,width).toDouble(),48.0))
             // Approximate normalized zero padding with mid-grey before normalization.
-            Core.copyMakeBorder(resized,padded,0,0,0,max(320,width)-width,Core.BORDER_CONSTANT,Scalar(127.5,127.5,127.5))
+            Core.copyMakeBorder(resized,padded,0,0,0,max(128, ((width + 31) / 32) * 32) - width,Core.BORDER_CONSTANT,Scalar(127.5,127.5,127.5))
             tensor(env,padded).use { input ->
                 session.run(mapOf(session.inputNames.first() to input),runOptions).use { output ->
                     val value = output[0] as OnnxTensor; val shape = value.info.shape

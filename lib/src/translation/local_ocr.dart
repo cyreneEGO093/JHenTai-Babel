@@ -10,6 +10,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'translation_models.dart';
 
+part 'manga_layout.dart';
+
 class OcrLine {
   final String text;
   final double confidence;
@@ -133,8 +135,15 @@ List<OcrLine> combineOcrLines(List<OcrLine> input, int width, int height) {
       l.bounds.top * height, l.bounds.right * width, l.bounds.bottom * height);
   bool vertical(OcrLine l) => px(l).height > px(l).width * 1.5;
   final groups = <List<OcrLine>>[];
-  for (final line in unique
-    ..sort((a, b) => a.bounds.top.compareTo(b.bounds.top))) {
+  // Insert adjacent columns in reading order. A middle column must not
+  // leave the two sides disconnected because their top edges differ.
+  unique.sort((a, b) {
+    if (vertical(a) != vertical(b)) return vertical(a) ? -1 : 1;
+    return vertical(a)
+        ? b.bounds.center.dx.compareTo(a.bounds.center.dx)
+        : a.bounds.top.compareTo(b.bounds.top);
+  });
+  for (final line in unique) {
     List<OcrLine>? target;
     for (final group in groups) {
       if (group.fold<int>(0, (n, l) => n + l.text.length) + line.text.length >
@@ -149,8 +158,13 @@ List<OcrLine> combineOcrLines(List<OcrLine> input, int width, int height) {
         if (vertical(line)) {
           final overlap = math.min(a.bottom, b.bottom) - math.max(a.top, b.top);
           final gap = math.max(a.left, b.left) - math.min(a.right, b.right);
-          return overlap / math.min(a.height, b.height) > .75 &&
-              gap >= -2 &&
+          // A tilted aside or a panel label often has a much wider bounding
+          // rectangle than the printed columns it touches.
+          return math.max(a.width, b.width) <=
+                  math.min(a.width, b.width) * 1.62 &&
+              overlap / math.min(a.height, b.height) > .75 &&
+              // Detector padding can overlap the adjacent vertical column.
+              gap >= -.4 * math.min(a.width, b.width) &&
               gap < math.min(a.width, b.width) * .65;
         }
         final overlap = math.min(a.right, b.right) - math.max(a.left, b.left);
@@ -174,10 +188,15 @@ List<OcrLine> combineOcrLines(List<OcrLine> input, int width, int height) {
     g.sort((a, b) => isVertical
         ? b.bounds.left.compareTo(a.bounds.left)
         : a.bounds.top.compareTo(b.bounds.top));
-    return OcrLine(
-        g.map((l) => l.text).join('\n'),
-        g.map((l) => l.confidence).reduce(math.min),
-        g.map((l) => l.bounds).reduce((a, b) => a.expandToInclude(b)));
+    var bounds = g.map((l) => l.bounds).reduce((a, b) => a.expandToInclude(b));
+    // Detection pads both sides of a narrow column for recognition.
+    // Retain the full height and remove only the outer padding for display.
+    if (isVertical && g.length == 1 && g.first.text.length > 1) {
+      bounds = ui.Rect.fromLTRB(bounds.left + bounds.width * .11, bounds.top,
+          bounds.right - bounds.width * .11, bounds.bottom);
+    }
+    return OcrLine(g.map((l) => l.text).join('\n'),
+        g.map((l) => l.confidence).reduce(math.min), bounds);
   }).toList()
     ..sort((a, b) => a.bounds.top.compareTo(b.bounds.top));
   if (merged.length > 60) {
@@ -372,7 +391,10 @@ class LocalOcrService {
           picture.dispose();
         }
       }
-      return combineOcrLines(lines, image.width, image.height);
+      final result =
+          await arrangeMangaLines(lines, image, filterEffects: crop == null);
+      checkOcrCancellation(token);
+      return result;
     } finally {
       finished = true;
       _busy = false;

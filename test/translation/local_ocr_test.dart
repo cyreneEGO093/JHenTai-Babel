@@ -121,12 +121,69 @@ void main() {
     ], 1000, 1000);
     expect(lines.length, 2);
   });
+  test('padded vertical columns still form one right-to-left sentence', () {
+    final lines = combineOcrLines([
+      const OcrLine('left', .9, ui.Rect.fromLTRB(.10, .10, .14, .23)),
+      const OcrLine('right', .9, ui.Rect.fromLTRB(.13, .11, .17, .30)),
+    ], 1000, 1000);
+    expect(lines.single.text, 'right\nleft');
+    expect(lines.single.bounds, const ui.Rect.fromLTRB(.10, .10, .17, .30));
+  });
+  test('do not join heavily overlapping, distant or staggered columns', () {
+    const first = OcrLine('A', .9, ui.Rect.fromLTRB(.10, .10, .14, .30));
+    for (final bounds in const [
+      ui.Rect.fromLTRB(.11, .10, .15, .30),
+      ui.Rect.fromLTRB(.24, .11, .28, .30),
+      ui.Rect.fromLTRB(.13, .27, .17, .50),
+    ]) {
+      expect(combineOcrLines([first, OcrLine('B', .9, bounds)], 1000, 1000),
+          hasLength(2));
+    }
+  });
   test('adjacent vertical columns read right to left', () {
     final lines = combineOcrLines([
       const OcrLine('左列', .9, ui.Rect.fromLTWH(.1, .1, .03, .3)),
       const OcrLine('右列', .9, ui.Rect.fromLTWH(.14, .1, .03, .3)),
     ], 1000, 1000);
     expect(lines.single.text, '右列\n左列');
+  });
+  test('different-width side notes do not fuse with vertical text', () {
+    const lines = [
+      OcrLine('aside', .9, ui.Rect.fromLTWH(.13, .1, .06, .2)),
+      OcrLine('line', .9, ui.Rect.fromLTWH(.19, .1, .03, .2)),
+    ];
+    expect(combineOcrLines(lines, 1000, 1000), hasLength(2));
+  });
+  test('repeated effects are suppressed but short answers are retained', () {
+    const b = ui.Rect.fromLTWH(.1, .1, .02, .06);
+    const effect = OcrLine('カチャ', .88, b);
+    const reply = OcrLine('はい', .9, b);
+    expect(filterMangaEffects([effect, effect, effect, reply, reply, reply]),
+        [reply, reply, reply]);
+    expect(filterMangaEffects([effect, reply]), hasLength(2));
+  });
+  test('read a tall right panel before stacked left panels', () async {
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    canvas.drawColor(const ui.Color(0xffffffff), ui.BlendMode.src);
+    final ink = ui.Paint()..color = const ui.Color(0xff111111);
+    canvas.drawRect(const ui.Rect.fromLTRB(0, 0, 95, 90), ink);
+    canvas.drawRect(const ui.Rect.fromLTRB(0, 100, 95, 200), ink);
+    canvas.drawRect(const ui.Rect.fromLTRB(105, 0, 200, 200), ink);
+    final pic = recorder.endRecording();
+    final img = await pic.toImage(200, 200);
+    try {
+      final out = await arrangeMangaLines(const [
+        OcrLine('a', .9, ui.Rect.fromLTWH(.1, .03, .03, .21)),
+        OcrLine('b', .9, ui.Rect.fromLTWH(.1, .6, .03, .21)),
+        OcrLine('c', .9, ui.Rect.fromLTWH(.7, .1, .03, .21)),
+        OcrLine('d', .9, ui.Rect.fromLTWH(.6, .7, .03, .21)),
+      ], img);
+      expect(out.map((l) => l.text), ['c', 'd', 'a', 'b']);
+    } finally {
+      img.dispose();
+      pic.dispose();
+    }
   });
   test('OCR sends bounded text-only batches and restores IDs/geometry',
       () async {
