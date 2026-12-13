@@ -1,7 +1,8 @@
-# Distribution review — 8.0.18-babel.2+342
+# Distribution review — 8.0.18-babel.3+343
 
 The combined derivative is released under **GPL-3.0-only**. This review covers
-the locked source and the Android arm64 and Windows x64 preview packages.
+the locked source and the Android arm64 preview package. Windows x64
+remains on preview 2.
 Relative to the previous Android OCR preview, the 274 Dart dependency
 records are unchanged. Android includes ONNX Runtime 1.30.0 (MIT) and OpenCV 4.12.0
 (Apache-2.0); pinned licenses and upstream third-party notices are in `local-ocr/`

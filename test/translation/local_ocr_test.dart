@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jhentai/src/translation/local_ocr.dart';
+import 'package:jhentai/src/translation/reader_translation_controller.dart';
 import 'package:jhentai/src/translation/translation_client.dart';
 import 'package:jhentai/src/translation/translation_models.dart';
 import 'package:jhentai/src/translation/translation_settings.dart';
@@ -42,16 +43,81 @@ ResponseBody reply(List<Map<String, dynamic>> translations) =>
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  test('old settings retain vision; experimental mode persists', () {
-    expect(TranslationSettings.fromJson({}).imageBackend, 'vision');
-    expect(TranslationSettings.fromJson({'imageBackend': 'other'}).imageBackend,
-        'vision');
-    expect(
-        TranslationSettings.fromJson(
-                const TranslationSettings(imageBackend: 'localOcr').toJson())
-            .imageBackend,
-        'localOcr');
+  for (final platform in [TargetPlatform.android, TargetPlatform.windows]) {
+    test('new and legacy settings use the default for $platform', () {
+      debugDefaultTargetPlatformOverride = platform;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final expected =
+          platform == TargetPlatform.android ? 'localOcr' : 'vision';
+      expect(const TranslationSettings().imageBackend, expected);
+      for (final data in <Map<String, dynamic>>[
+        {},
+        {'imageBackend': null},
+        {'imageBackend': 'unknown'},
+        {'imageBackend': 42},
+        {'textModel': 'configured'},
+      ]) {
+        final value = TranslationSettings.fromJson(data);
+        expect(value.imageBackend, expected);
+        expect(value.toJson()['imageBackend'], expected);
+        expect(value.forDialogue('{}').imageBackend, expected);
+      }
+    });
+
+    test('saved choices survive upgrades and context changes on $platform', () {
+      debugDefaultTargetPlatformOverride = platform;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      for (final mode in ['vision', 'localOcr']) {
+        final restored = TranslationSettings.fromJson({
+          'imageBackend': mode,
+          'textModel': 'retained',
+          'targetLang': 'Japanese',
+        });
+        expect(restored.imageBackend, mode);
+        expect(restored.textModel, 'retained');
+        expect(restored.targetLang, 'Japanese');
+        expect(
+            TranslationSettings.fromJson(restored.toJson())
+                .forDialogue('{}')
+                .imageBackend,
+            mode);
+      }
+    });
+  }
+
+  test(
+      'default Android mode stops before loading or uploading an image when models are missing',
+      () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(localOcr.channel, null);
+      debugDefaultTargetPlatformOverride = null;
+    });
+    messenger.setMockMethodCallHandler(localOcr.channel, (call) async {
+      expect(call.method, 'status');
+      return {'ready': false};
+    });
+    var loads = 0;
+    final controller = ReaderTranslationController(
+        pageCount: 2,
+        loadImage: (_, __) async {
+          loads++;
+          throw StateError('Should stop before loading images');
+        },
+        settings: () => const TranslationSettings(apiKey: 'fixture'),
+        ensureSettings: () async {});
+    addTearDown(controller.dispose);
+    await controller.translate();
+    expect(controller.status, contains('下载本地 OCR 模型'));
+    await controller.translate(crop: const ui.Rect.fromLTWH(.1, .1, .3, .3));
+    expect(controller.status, contains('下载本地 OCR 模型'));
+    await controller.translate(all: true);
+    expect(controller.status, contains('下载本地 OCR 模型'));
+    expect(loads, 0);
   });
+
   test('tiles preserve original resolution, cover edges and overlap', () {
     final tiles = localOcrTiles(1800, 5000);
     expect(tiles.length, 8);
@@ -72,7 +138,9 @@ void main() {
             const TranslationSettings(imageBackend: 'localOcr', visionModel: '')
                 .validate(),
         returnsNormally);
-    expect(() => const TranslationSettings(visionModel: '').validate(),
+    expect(
+        () => const TranslationSettings(imageBackend: 'vision', visionModel: '')
+            .validate(),
         throwsFormatException);
   });
   test('crop tiles and native normalized coordinates map to original image',
@@ -200,6 +268,9 @@ void main() {
         expect(messages[0]['content'], contains('固定名'));
         final items = jsonDecode(messages[1]['content']) as List;
         expect(items.length, lessThanOrEqualTo(4));
+        for (final item in items) {
+          expect((item as Map).keys, unorderedEquals(['id', 'text']));
+        }
         return reply(items.reversed
             .map((item) => {'id': item['id'], 'translated': '测试译文'})
             .toList());

@@ -46,8 +46,8 @@ void main() {
           pageCount: 4,
           loadImage: (_, __) async => image.clone(),
           client: api,
-          settings: () =>
-              const TranslationSettings(apiKey: 'offline-placeholder'),
+          settings: () => const TranslationSettings(
+              apiKey: 'offline-placeholder', imageBackend: 'vision'),
           ensureSettings: () async {});
       await c.translate();
       await c.translate(crop: const Rect.fromLTWH(.2, .2, .1, .1));
@@ -94,8 +94,8 @@ void main() {
     final c = ReaderTranslationController(
         pageCount: 1,
         loadImage: (_, __) async => throw StateError('Must not load'),
-        settings: () =>
-            const TranslationSettings(apiKey: 'offline-placeholder'),
+        settings: () => const TranslationSettings(
+            apiKey: 'offline-placeholder', imageBackend: 'vision'),
         ensureSettings: () => gate.future);
     final run = c.translate(all: true);
     c.discardCurrent();
@@ -123,8 +123,8 @@ void main() {
             return image.clone();
           },
           client: client,
-          settings: () =>
-              const TranslationSettings(apiKey: 'offline-placeholder'),
+          settings: () => const TranslationSettings(
+              apiKey: 'offline-placeholder', imageBackend: 'vision'),
           ensureSettings: () async {});
       await c.translate(all: true);
       expect(loaded, [0, 1, 2]);
@@ -155,8 +155,8 @@ void main() {
           pageCount: 4,
           loadImage: (_, __) async => image.clone(),
           client: client,
-          settings: () =>
-              const TranslationSettings(apiKey: 'offline-placeholder'),
+          settings: () => const TranslationSettings(
+              apiKey: 'offline-placeholder', imageBackend: 'vision'),
           ensureSettings: () async {});
       client.onCall = () {
         if (client.calls == 2) {
@@ -186,8 +186,8 @@ void main() {
         pageCount: 1,
         loadImage: (_, __) async => throw StateError('Must not load'),
         client: client,
-        settings: () =>
-            const TranslationSettings(apiKey: 'offline-placeholder'),
+        settings: () => const TranslationSettings(
+            apiKey: 'offline-placeholder', imageBackend: 'vision'),
         ensureSettings: () => gate.future);
     final run = c.translate(all: true);
     c.cancel();

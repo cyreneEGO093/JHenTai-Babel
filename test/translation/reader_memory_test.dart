@@ -32,6 +32,7 @@ class _Api extends TranslationClient {
 void main() {
   const options = TranslationSettings(
       apiKey: 'synthetic-credential',
+      imageBackend: 'vision',
       savePages: true,
       useContext: true,
       glossary: '花子 = 花子');

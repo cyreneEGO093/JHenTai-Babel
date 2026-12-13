@@ -1,13 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from bilingual-lite v0.6.0 (settings and custom prompts).
 import 'dart:convert';
+import 'local_ocr.dart' show localOcr;
 
 class TranslationSettings {
   final String baseUrl;
   final String apiKey;
   final String textModel;
   final String visionModel;
-  final String imageBackend;
+  final String? _imageBackend;
+
+  // Keep an explicit choice across upgrades. An absent or unknown mode must
+  // never opt an Android reader into uploading page images.
+  String get imageBackend => switch (_imageBackend) {
+        'vision' => 'vision',
+        'localOcr' => 'localOcr',
+        _ => localOcr.supported ? 'localOcr' : 'vision',
+      };
+
   final String targetLang;
   final String context;
   final String glossary;
@@ -27,7 +37,7 @@ class TranslationSettings {
     this.apiKey = '',
     this.textModel = 'deepseek/deepseek-v4.1-flash',
     this.visionModel = 'deepseek/deepseek-v4.1-flash',
-    this.imageBackend = 'vision',
+    String? imageBackend,
     this.targetLang = '简体中文',
     this.context = '',
     this.glossary = '',
@@ -40,7 +50,7 @@ class TranslationSettings {
     this.useContext = false,
     this.savePages = false,
     this.dialogueHints = '',
-  });
+  }) : _imageBackend = imageBackend;
 
   factory TranslationSettings.fromJson(Map<String, dynamic> value,
       {String apiKey = '', String dialogueHints = ''}) {
@@ -60,7 +70,7 @@ class TranslationSettings {
       apiKey: apiKey,
       textModel: read('textModel', defaults.textModel),
       visionModel: read('visionModel', defaults.visionModel),
-      imageBackend: value['imageBackend'] == 'localOcr' ? 'localOcr' : 'vision',
+      imageBackend: read('imageBackend', defaults.imageBackend),
       targetLang: read('targetLang', defaults.targetLang),
       context: read('context', ''),
       glossary: read('glossary', ''),

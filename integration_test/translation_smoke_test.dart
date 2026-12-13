@@ -141,6 +141,17 @@ void main() {
       await tester
           .pumpWidget(const MaterialApp(home: TranslationSettingsPage()));
       await waitFor(tester, find.byKey(const Key('translation-baseUrl')));
+      // Exercise the opt-in vision path even on a fresh Android profile.
+      final backend = find.byKey(const Key('translation-imageBackend'));
+      if (tester
+              .widget<DropdownButtonFormField<String>>(backend)
+              .initialValue !=
+          'vision') {
+        await tester.tap(backend);
+        await tester.pumpAndSettle();
+        await tester.tap(find.textContaining('视觉模型（发送图片）').last);
+        await tester.pumpAndSettle();
+      }
       await tester.enterText(find.byKey(const Key('translation-baseUrl')),
           'http://127.0.0.1:${server.port}/v1');
       await tester.enterText(find.byKey(const Key('translation-apiKey')),
@@ -188,6 +199,7 @@ void main() {
               .first);
       await tester.tap(find.text('保存设置'));
       await waitFor(tester, find.text('已保存。只在点击翻译后发送内容。'));
+      expect(translationStore.settings.imageBackend, 'vision');
       expect(translationStore.settings.textModel, 'my-manual-text');
       expect(translationStore.settings.visionModel, 'mock-vision');
       debugPrint('MODEL_PICKER_AND_MANUAL_ENTRY=passed');

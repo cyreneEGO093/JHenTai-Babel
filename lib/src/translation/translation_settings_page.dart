@@ -227,7 +227,10 @@ class _TranslationSettingsPageState extends State<TranslationSettingsPage> {
       } else {
         await translationStore.save(value);
         if (mounted) {
-          setState(() => _message = '已保存。只在点击翻译后发送内容。');
+          setState(() => _message =
+              value.imageBackend == 'localOcr' && !_modelsReady
+                  ? '已保存。首次使用本地 OCR 前，请在上方点「下载／校验模型」。'
+                  : '已保存。只在点击翻译后发送内容。');
         }
       }
     } catch (error) {
@@ -301,12 +304,21 @@ class _TranslationSettingsPageState extends State<TranslationSettingsPage> {
                           decoration:
                               const InputDecoration(labelText: '图片翻译方式'),
                           items: [
-                            const DropdownMenuItem(
-                                value: 'vision', child: Text('视觉模型（默认）')),
+                            if (localOcr.supported)
+                              const DropdownMenuItem(
+                                  value: 'localOcr',
+                                  child: Text('本地 OCR + 文本翻译（默认）')),
                             DropdownMenuItem(
-                                value: 'localOcr',
-                                enabled: localOcr.supported,
-                                child: const Text('手机本地 OCR + 文本翻译（实验）')),
+                                value: 'vision',
+                                child: Text(localOcr.supported
+                                    ? '视觉模型（发送图片）'
+                                    : '视觉模型（默认）')),
+                            if (!localOcr.supported &&
+                                _fields['imageBackend']!.text == 'localOcr')
+                              const DropdownMenuItem(
+                                  value: 'localOcr',
+                                  enabled: false,
+                                  child: Text('本地 OCR（仅 Android）')),
                           ],
                           onChanged: (value) {
                             if (value != null) {
@@ -318,7 +330,7 @@ class _TranslationSettingsPageState extends State<TranslationSettingsPage> {
                         if (localOcr.supported) ...[
                           const SizedBox(height: 12),
                           const Text(
-                              '本地模式：图片留在手机，只发送识别出的文字、作品背景和术语表。下载约 30 MB 模型需联网（ModelScope），完成后识别可离线，文本翻译仍需 API。适合中日英印刷对白，复杂排版可能漏字；不会自动上传图片兜底。'),
+                              '本地 OCR 在手机上识字，翻译只发送文字及翻译配置。首次使用请点「下载／校验模型」，从 ModelScope 下载约 30 MB。识字可离线，翻译仍需 API。复杂排版可能漏字，识别失败时不会自动上传图片。'),
                           Text(_modelsReady
                               ? 'OCR 模型已下载（运行前再次校验）'
                               : '尚未下载完整 OCR 模型'),

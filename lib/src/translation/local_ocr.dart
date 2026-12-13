@@ -331,7 +331,7 @@ class LocalOcrService {
   Future<List<OcrLine>> recognize(ui.Image image, CancelToken token,
       {ui.Rect? crop, void Function(String)? progress}) async {
     if (!supported) {
-      throw const TranslationFailure('本地 OCR 实验模式目前仅支持 Android。');
+      throw const TranslationFailure('本地 OCR 目前仅支持 Android。');
     }
     if (_busy) {
       throw const TranslationFailure('请等待模型下载或上一项 OCR 完成。');

@@ -20,19 +20,19 @@ import 'package:jhentai/src/translation/translation_image_layer.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  testWidgets('Android settings show the experimental mode and model state',
+  testWidgets('Android settings default to local OCR and show model state',
       (tester) async {
     await translationStore.load();
     final before = translationStore.settings;
     try {
-      await translationStore.save(
-          const TranslationSettings(imageBackend: 'localOcr', visionModel: ''));
+      await translationStore.save(const TranslationSettings(visionModel: ''));
       await tester
           .pumpWidget(const MaterialApp(home: TranslationSettingsPage()));
       await tester.pumpAndSettle();
       final field = tester.widget<DropdownButtonFormField<String>>(
           find.byKey(const Key('translation-imageBackend')));
       expect(field.initialValue, 'localOcr');
+      expect(find.text('本地 OCR + 文本翻译（默认）'), findsOneWidget);
       expect(find.text('OCR 模型已下载（运行前再次校验）'), findsOneWidget);
       expect(tester.takeException(), isNull);
     } finally {
@@ -141,7 +141,7 @@ void main() {
         loadImage: (_, __) async => fixture.clone(),
         settings: () => TranslationSettings(
             apiKey: 'offline-placeholder',
-            imageBackend: 'localOcr',
+            visionModel: '',
             textModel: 'offline-text-fixture',
             baseUrl: 'http://127.0.0.1:${server.port}/v1'),
         ensureSettings: () async {},
@@ -165,6 +165,7 @@ void main() {
       expect(controller.current.bubbles, isNotEmpty);
       expect(find.text('离线测试译文'), findsWidgets);
       expect(requests, greaterThan(0));
+      debugPrint('DEFAULT_ANDROID_OCR_TEXT_ONLY=passed');
     } finally {
       await tester.pumpWidget(const SizedBox());
       controller.dispose();
