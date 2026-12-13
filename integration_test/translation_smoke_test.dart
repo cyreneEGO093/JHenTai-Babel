@@ -148,13 +148,17 @@ void main() {
       final textField = find.byKey(const Key('translation-textModel'));
       final visionField = find.byKey(const Key('translation-visionModel'));
       await tester.enterText(textField, '');
-      await tester.ensureVisible(visionField);
+      // Keep both fields mounted in the lazy settings list on small windows.
+      await Scrollable.ensureVisible(tester.element(visionField),
+          alignment: .5);
       await tester.enterText(visionField, '');
       FocusManager.instance.primaryFocus?.unfocus();
       await tester.pump(const Duration(milliseconds: 350));
       Future<void> pick(String key, String id) async {
         final open = find.byKey(Key('choose-$key'));
-        await tester.ensureVisible(open);
+        await Scrollable.ensureVisible(
+            tester.element(find.byKey(Key('translation-$key'))),
+            alignment: .5);
         await tester.pump(const Duration(milliseconds: 250));
         await tester.tap(open);
         final option = find.byKey(ValueKey('model-option-$id'));

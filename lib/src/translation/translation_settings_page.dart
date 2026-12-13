@@ -296,6 +296,7 @@ class _TranslationSettingsPageState extends State<TranslationSettingsPage> {
                         const SizedBox(height: 20),
                         DropdownButtonFormField<String>(
                           key: const Key('translation-imageBackend'),
+                          isExpanded: true,
                           initialValue: _fields['imageBackend']!.text,
                           decoration:
                               const InputDecoration(labelText: '图片翻译方式'),
