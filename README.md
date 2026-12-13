@@ -75,4 +75,4 @@ Android 当前使用 **PP-OCRv6 small**。我们从同一部日漫中选取 6 �
 - [构建与测试](BUILDING.md)列出固定版本的 Flutter、Android 和 Windows 工具链。应用不会自动更新，可从「关于 → 手动下载本衍生版」进入发行页。
 - 本项目基于 [JHenTai](https://github.com/jiangtian616/JHenTai) 和 [Bilingual Lite](https://github.com/cyreneEGO093/bilingual-lite)，组合衍生版按 [GPL-3.0-only](LICENSE) 分发。上游 JHenTai 保留 Apache-2.0 许可。详见 [NOTICE](NOTICE) 与[第三方许可记录](LICENSES/REVIEW.md)。
 
-这是个人自用的实验项目。衍生版的开发与改动完全由 GPT-6 Astra 通过 vibe coding 完成，不保证可靠性、翻译准确性或后续维护。上游及第三方代码保留原作者署名。本项目与上游维护者、OpenRouter 和模型供应商均无隶属关系。请将衍生版问题反馈到[本仓库](https://github.com/cyreneEGO093/JHenTai-Babel/issues)。
+这是个人自用的实验项目。本衍生版通过 vibe coding 开发，不保证可靠性、翻译准确性或后续维护。上游及第三方代码保留原作者署名。本项目与上游维护者、OpenRouter 和模型供应商均无隶属关系。请将衍生版问题反馈到[本仓库](https://github.com/cyreneEGO093/JHenTai-Babel/issues)。
