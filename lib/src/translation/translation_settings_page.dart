@@ -4,7 +4,7 @@ import 'translation_settings.dart';
 import 'reader_translation_cache.dart';
 import 'translation_store.dart';
 import 'translation_widgets.dart';
-import 'translation_client.dart';
+import 'model_picker.dart';
 import 'local_ocr.dart';
 import 'package:dio/dio.dart';
 
@@ -63,7 +63,48 @@ class _TranslationSettingsPageState extends State<TranslationSettingsPage> {
   double _opacity = .94;
   double _fontSize = 16;
   double _scale = 1;
-  TranslationClient? _testingClient;
+  List<String>? _modelIds;
+  CancelToken? _checking;
+  int _connection = 0;
+
+  void _connectionEdited(String _) {
+    _connection++;
+    _modelIds = null;
+    _checking?.cancel();
+    if (_message != null) {
+      setState(() => _message = null);
+    }
+  }
+
+  Future<List<String>> _fetchModels(CancelToken token) async {
+    final revision = _connection;
+    final ids = await translationClient.models(_value(), cancelToken: token);
+    if (mounted && !token.isCancelled && _connection == revision) {
+      _modelIds = ids.isEmpty ? null : ids;
+    }
+    return ids;
+  }
+
+  Future<void> _chooseModel(String key, String label) async {
+    final revision = _connection;
+    final controller = _fields[key]!;
+    FocusScope.of(context).unfocus();
+    final selected = await showDialog<String>(
+        context: context,
+        builder: (_) => ModelPicker(
+            label: label,
+            selected: controller.text.trim(),
+            cached: _modelIds,
+            fetch: _fetchModels));
+    if (!mounted || revision != _connection || selected == null) {
+      return;
+    }
+    controller.value = TextEditingValue(
+        text: selected,
+        selection: TextSelection.collapsed(offset: selected.length));
+    setState(() => _message = null);
+  }
+
   CancelToken? _download;
   double _downloadProgress = 0;
   bool _modelsReady = false;
@@ -98,7 +139,7 @@ class _TranslationSettingsPageState extends State<TranslationSettingsPage> {
   @override
   void dispose() {
     _download?.cancel();
-    _testingClient?.dispose();
+    _checking?.cancel();
     for (final c in _fields.values) {
       c.dispose();
     }
@@ -172,19 +213,16 @@ class _TranslationSettingsPageState extends State<TranslationSettingsPage> {
     });
     try {
       final value = _value();
-      value.validate(requireKey: test);
       if (test) {
-        final client = TranslationClient();
-        _testingClient = client;
-        try {
-          final models = await client.models(value);
-          if (mounted) {
-            setState(() => _message =
-                '连接成功，服务提供 ${models.length} 个模型。${value.imageBackend == 'localOcr' ? (models.contains(value.textModel) ? '' : '当前文本模型未出现在列表中，请核对名称。') : (models.contains(value.visionModel) ? '' : '当前图片模型未出现在列表中，请核对名称及视觉能力。')}');
-          }
-        } finally {
-          client.dispose();
-          _testingClient = null;
+        final token = _checking = CancelToken();
+        final models = await _fetchModels(token);
+        if (mounted && !token.isCancelled) {
+          final message = models.isEmpty
+              ? '连接成功，未返回可选模型，可手动输入模型 ID。'
+              : '连接成功，已获取 ' +
+                  models.length.toString() +
+                  ' 个模型。点模型输入框右侧的列表按钮选择。';
+          setState(() => _message = message);
         }
       } else {
         await translationStore.save(value);
@@ -193,10 +231,11 @@ class _TranslationSettingsPageState extends State<TranslationSettingsPage> {
         }
       }
     } catch (error) {
-      if (mounted) {
+      if (mounted && _checking?.isCancelled != true) {
         setState(() => _message = translationError(error));
       }
     } finally {
+      _checking = null;
       if (mounted) {
         setState(() => _busy = false);
       }
@@ -212,6 +251,8 @@ class _TranslationSettingsPageState extends State<TranslationSettingsPage> {
           controller: _fields[key],
           maxLines: lines,
           maxLength: max,
+          onChanged:
+              key == 'baseUrl' || key == 'apiKey' ? _connectionEdited : null,
           obscureText: key == 'apiKey' && !_showKey,
           enableSuggestions: key != 'apiKey',
           autocorrect: key != 'apiKey',
@@ -226,7 +267,14 @@ class _TranslationSettingsPageState extends State<TranslationSettingsPage> {
                     icon: Icon(
                         _showKey ? Icons.visibility_off : Icons.visibility),
                     onPressed: () => setState(() => _showKey = !_showKey))
-                : null,
+                : key == 'textModel' || key == 'visionModel'
+                    ? IconButton(
+                        key: Key('choose-$key'),
+                        tooltip: '从列表选择$label',
+                        onPressed:
+                            _busy ? null : () => _chooseModel(key, label),
+                        icon: const Icon(Icons.list_alt_rounded))
+                    : null,
           ),
         ),
       );
@@ -295,7 +343,8 @@ class _TranslationSettingsPageState extends State<TranslationSettingsPage> {
                         const SizedBox(height: 20),
                         _field('baseUrl', 'API 地址', max: 400),
                         _field('apiKey', 'API Key（系统安全存储）', max: 1000),
-                        _field('textModel', '文本模型', max: 200),
+                        _field('textModel', '文本模型',
+                            max: 200, hint: '手动输入模型 ID，或点右侧列表按钮获取并选择。'),
                         _field('visionModel', '图片模型',
                             max: 200, hint: '仅视觉模式使用；本地 OCR 使用上方的文本模型。'),
                         _field('targetLang', '目标语言', max: 80),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'reader_translation_controller.dart';
 import 'translation_layout.dart';
+import 'translation_models.dart';
 import 'translation_pointer_area.dart';
 
 /// Image-relative translations and edit handles; the toolbar stays in the viewport.
@@ -123,6 +124,11 @@ class _TranslationImageLayerState extends State<TranslationImageLayer> {
     }
     final page = controller.page(widget.pageIndex);
     final active = controller.activeIndex == widget.pageIndex;
+    final visible = !page.visible
+        ? const <TranslationBubble>[]
+        : controller.editing
+            ? page.bubbles
+            : page.displayBubbles;
     return Stack(children: [
       widget.child,
       Positioned.fill(child: LayoutBuilder(builder: (context, constraints) {
@@ -131,8 +137,7 @@ class _TranslationImageLayerState extends State<TranslationImageLayer> {
           return const SizedBox();
         }
         return Stack(key: _surfaceKey, clipBehavior: Clip.hardEdge, children: [
-          if (page.visible)
-            for (var i = 0; i < page.bubbles.length; i++) _bubble(i, size),
+          for (var i = 0; i < visible.length; i++) _bubble(i, visible[i], size),
           if (page.visible && controller.editing)
             for (var i = 0; i < page.bubbles.length; i++)
               ..._bubbleHandles(i, size),
@@ -170,9 +175,8 @@ class _TranslationImageLayerState extends State<TranslationImageLayer> {
     ]);
   }
 
-  Widget _bubble(int index, Size size) {
+  Widget _bubble(int index, TranslationBubble bubble, Size size) {
     final controller = _controller!;
-    final bubble = controller.page(widget.pageIndex).bubbles[index];
     final r = bubble.bounds;
     final selected = controller.editing &&
         controller.activeIndex == widget.pageIndex &&

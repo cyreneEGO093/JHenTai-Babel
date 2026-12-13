@@ -27,6 +27,8 @@ new Babel speech-bubble artwork, app labels, repository and packaging names.
 Added vertical manga grouping and reading order heuristics, optional dialogue
 and name context, local page caching, bounded pretranslation, adaptive
 overlays, translated CBZ export and cross-platform integration tests.
+Preview 2 adds reversible grouping of nearby dialogue and a searchable model
+list for the text and image model fields. Both fields allow manual entry.
 
 Derivative changes (2026-10-07 to 2026-10-26), Bilingual Lite contributors:
 - Optional Android local OCR using ONNX Runtime 1.30.0, OpenCV 4.12.0,

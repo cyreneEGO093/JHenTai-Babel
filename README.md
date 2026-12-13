@@ -23,14 +23,14 @@
 
 | 平台 | 已发布的预览版 | 安装方式 |
 | --- | --- | --- |
-| Android arm64 | [8.0.18 · Babel 预览版](https://github.com/cyreneEGO093/JHenTai-Babel/releases/tag/v8.0.18-babel.1) | 选择 `android-arm64.apk` 结尾的文件。沿用双语版签名和包名，可与上游应用共存。 |
-| Windows x64 | [8.0.18 · Babel 预览版](https://github.com/cyreneEGO093/JHenTai-Babel/releases/tag/v8.0.18-babel.1) | 将 `windows-x64.zip` 完整解压到新目录，运行 `JHenTai-Babel.exe`。 |
+| Android arm64 | [8.0.18 · 预览版 2](https://github.com/cyreneEGO093/JHenTai-Babel/releases/tag/v8.0.18-babel.2) | 选择 `android-arm64.apk` 结尾的文件。沿用双语版签名和包名，可与上游应用共存。 |
+| Windows x64 | [8.0.18 · 预览版 2](https://github.com/cyreneEGO093/JHenTai-Babel/releases/tag/v8.0.18-babel.2) | 将 `windows-x64.zip` 完整解压到新目录，运行 `JHenTai-Babel.exe`。 |
 
 本版同步[上游 8.0.18](https://github.com/jiangtian616/JHenTai/releases/tag/v8.0.18)，包含归档解锁和阅读手势修复。下载页的 `SHA256SUMS.txt` 可用于核对文件，源码、第三方许可和依赖源码在同一发行页。
 
 ## 第一次翻译
 
-1. 打开 **设置 → 双语轻译 · BYOK**。填入 API 地址、API Key、文本模型 ID 和目标语言。默认地址为 `https://openrouter.ai/api/v1`，也可以使用兼容 OpenAI Chat Completions 的服务。
+1. 打开 **设置 → 双语轻译 · BYOK**。填入 API 地址、API Key 和目标语言。点「文本模型」或「图片模型」右侧的列表图标，搜索并选择模型，也可以直接输入模型 ID。默认地址为 `https://openrouter.ai/api/v1`，也可以使用兼容 OpenAI Chat Completions 的服务。
 2. 按下表选择**图片翻译方式**。模型 ID 以服务商提供的名称为准。可点「查询模型验证连接」，再点「保存设置」。
 3. 打开漫画，点阅读器里的 **译 → 框选**，圈住一段对白。看到译文后，点「原图」查看日文，点「译文」恢复覆盖。
 
@@ -46,6 +46,7 @@
 | 想做什么 | 操作 |
 | --- | --- |
 | 翻译当前图片 | 点「整图」。如果对白密集，改用「框选」分几次翻译。 |
+| 查看挤在一起的对白 | 默认合并重叠或紧邻且对齐的译框。点「分开显示」可在本次阅读的当前页取消合并，点「合并近框」恢复。进入「调整」会临时拆开原框。 |
 | 移开挡住画面的译文 | 点「调整」，拖动译文框或缩放手柄。点「重置框位」可撤销位置调整。 |
 | 统一角色译名 | 开启「沿用前文和角色译名」，从前文提取人名。手动术语表中的 `原文 = 固定译名` 优先。 |
 | 边看边译 | 点「预翻后续」，确认后按顺序翻译接下来的最多 3 张，跳过已译图片。 |

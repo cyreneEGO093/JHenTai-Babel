@@ -33,7 +33,7 @@ class TranslationClient {
 
   Future<List<String>> models(TranslationSettings settings,
       {CancelToken? cancelToken}) async {
-    settings.validate(requireKey: true);
+    settings.validateConnection(requireKey: true);
     final response = await _request(settings, 'models', null, cancelToken);
     final data = response.data;
     if (data is! Map || data['data'] is! List) {
@@ -43,6 +43,12 @@ class TranslationClient {
         .whereType<Map>()
         .map((m) => m['id'])
         .whereType<String>()
+        .map((id) => id.trim())
+        .where((id) =>
+            id.isNotEmpty &&
+            id.length <= 200 &&
+            !id.contains(RegExp(r'[\x00-\x1f\x7f]')))
+        .toSet()
         .toList()
       ..sort();
     return result;

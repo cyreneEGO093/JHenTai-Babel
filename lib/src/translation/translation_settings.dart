@@ -117,12 +117,16 @@ class TranslationSettings {
     return uri;
   }
 
-  void validate({bool requireKey = false}) {
+  void validateConnection({bool requireKey = false}) {
     endpoint;
     if ((requireKey && apiKey.trim().isEmpty) ||
         apiKey.contains(RegExp(r'[\r\n]'))) {
       throw const FormatException('请先在翻译设置中填写有效的 API Key。');
     }
+  }
+
+  void validate({bool requireKey = false}) {
+    validateConnection(requireKey: requireKey);
     if (textModel.trim().isEmpty ||
         (imageBackend != 'localOcr' && visionModel.trim().isEmpty) ||
         targetLang.trim().isEmpty ||

@@ -1,4 +1,4 @@
-# Distribution review — 8.0.18-babel.1+341
+# Distribution review — 8.0.18-babel.2+342
 
 The combined derivative is released under **GPL-3.0-only**. This review covers
 the locked source and the Android arm64 and Windows x64 preview packages.

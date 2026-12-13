@@ -53,6 +53,41 @@ const configured = TranslationSettings(apiKey: 'test-placeholder');
 
 void main() {
   test(
+      'model discovery only requires a valid connection and filters unusable IDs',
+      () async {
+    int calls = 0;
+    final api = client((req) async {
+      calls++;
+      expect(req.method, 'GET');
+      expect(req.path, endsWith('/models'));
+      expect(req.data, isNull);
+      expect(req.headers['Authorization'], 'Bearer test-key');
+      return response({
+        'data': [
+          {'id': 'z'},
+          {'id': '  a  '},
+          {'id': 'a'},
+          {'id': 42},
+          {'id': 'bad\nid'},
+          {'id': ' '},
+          null
+        ]
+      });
+    });
+    const empty = TranslationSettings(
+        apiKey: 'test-key', textModel: '', visionModel: '', targetLang: '');
+    expect(await api.models(empty), ['a', 'z']);
+    expect(() => empty.validate(requireKey: true), throwsFormatException);
+    await expectLater(api.models(const TranslationSettings(apiKey: 'bad\nkey')),
+        throwsFormatException);
+    await expectLater(
+        api.models(const TranslationSettings(
+            apiKey: 'ok', baseUrl: 'http://test.invalid')),
+        throwsFormatException);
+    expect(calls, 1);
+    api.dispose();
+  });
+  test(
       'copied prose fails once even with custom prompt; names and Chinese remain valid',
       () async {
     const source = 'これはとてもおもしろいお話です。';

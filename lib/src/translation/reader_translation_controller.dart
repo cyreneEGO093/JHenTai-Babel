@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'image_preprocessor.dart';
+import 'dialogue_groups.dart';
 import 'reader_translation_cache.dart';
 import 'translation_layout.dart';
 import 'translation_export.dart';
@@ -24,6 +25,10 @@ class ReaderTranslationPage {
   List<TranslationBubble> original = [];
   bool translated = false;
   bool visible = true;
+  bool combineNearby = true;
+
+  List<TranslationBubble> get displayBubbles =>
+      combineNearby ? groupDialogue(bubbles) : bubbles;
 }
 
 /// Owns text results for one reading session, never a cache of decoded images.
@@ -308,6 +313,13 @@ class ReaderTranslationController extends ChangeNotifier {
     changed();
   }
 
+  void toggleNearby() {
+    current.combineNearby = !current.combineNearby;
+    current.visible = true;
+    selectedBubble = null;
+    changed();
+  }
+
   void toggleVisible() {
     current.visible = !current.visible;
     editing = false;
@@ -383,7 +395,7 @@ class ReaderTranslationController extends ChangeNotifier {
         }
         final state = _pages[i];
         if (state != null && state.bubbles.isNotEmpty) {
-          pages[i] = List.of(state.bubbles);
+          pages[i] = List.of(state.displayBubbles);
         }
       }
       final ok = await exportTranslatedBook(

@@ -70,6 +70,7 @@ void main() {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final requests = <Map<String, dynamic>>[];
     var imageDownloads = 0;
+    var modelRequests = 0;
     server.listen((request) async {
       try {
         if (request.uri.path == '/fixture.png') {
@@ -82,8 +83,11 @@ void main() {
               'Bearer integration-placeholder');
           expectSync(request.headers.value('cookie'), isNull);
           if (request.uri.path == '/v1/models') {
+            modelRequests++;
+            expectSync(request.method, 'GET');
             request.response.write(jsonEncode({
               'data': [
+                {'id': 'mock-text'},
                 {'id': 'mock-vision'}
               ]
             }));
@@ -141,12 +145,36 @@ void main() {
           'http://127.0.0.1:${server.port}/v1');
       await tester.enterText(find.byKey(const Key('translation-apiKey')),
           'integration-placeholder');
-      await tester.enterText(
-          find.byKey(const Key('translation-textModel')), 'mock-text');
-      await tester
-          .ensureVisible(find.byKey(const Key('translation-visionModel')));
-      await tester.enterText(
-          find.byKey(const Key('translation-visionModel')), 'mock-vision');
+      final textField = find.byKey(const Key('translation-textModel'));
+      final visionField = find.byKey(const Key('translation-visionModel'));
+      await tester.enterText(textField, '');
+      await tester.ensureVisible(visionField);
+      await tester.enterText(visionField, '');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pump(const Duration(milliseconds: 350));
+      Future<void> pick(String key, String id) async {
+        final open = find.byKey(Key('choose-$key'));
+        await tester.ensureVisible(open);
+        await tester.pump(const Duration(milliseconds: 250));
+        await tester.tap(open);
+        final option = find.byKey(ValueKey('model-option-$id'));
+        await waitFor(tester, option);
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.enterText(
+            find.byKey(const Key('model-search')), id.toUpperCase());
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.ensureVisible(option);
+        await tester.tap(option);
+        await tester.pump(const Duration(milliseconds: 450));
+      }
+
+      await pick('textModel', 'mock-text');
+      await pick('visionModel', 'mock-vision');
+      expect(modelRequests, 1);
+      expect(tester.widget<TextField>(textField).controller!.text, 'mock-text');
+      expect(tester.widget<TextField>(visionField).controller!.text,
+          'mock-vision');
+      await tester.enterText(textField, 'my-manual-text');
       FocusManager.instance.primaryFocus?.unfocus();
       await tester.pump(const Duration(milliseconds: 300));
       await tester.scrollUntilVisible(find.text('保存设置'), 500,
@@ -156,6 +184,9 @@ void main() {
               .first);
       await tester.tap(find.text('保存设置'));
       await waitFor(tester, find.text('已保存。只在点击翻译后发送内容。'));
+      expect(translationStore.settings.textModel, 'my-manual-text');
+      expect(translationStore.settings.visionModel, 'mock-vision');
+      debugPrint('MODEL_PICKER_AND_MANUAL_ENTRY=passed');
       const secure = FlutterSecureStorage(
           aOptions: AndroidOptions(encryptedSharedPreferences: true));
       expect(await secure.read(key: 'bilingual-lite-api-key'),
@@ -256,14 +287,25 @@ void main() {
       await tester.ensureVisible(find.byKey(const Key('snip-image')));
       await tester.tap(find.byKey(const Key('snip-image')));
       await tester.pump();
-      final surface =
-          tester.getRect(find.byKey(const Key('translation-crop-surface')));
+      // Request a second piece directly inside the first translated region.
+      final existing = tester.getRect(bubbleFinder);
       final gesture =
-          await tester.startGesture(surface.topLeft + const Offset(140, 80));
-      await gesture.moveBy(const Offset(110, 100));
+          await tester.startGesture(existing.topLeft + const Offset(6, 6));
+      await gesture.moveBy(Offset(existing.width * .7, existing.height * .7));
       await gesture.up();
-      await waitFor(tester, find.text('框选测试成功'));
-      expect(find.byKey(const Key('translation-bubble-1')), findsOneWidget);
+      await waitFor(tester, find.text('整图测试成功\n框选测试成功'));
+      expect(session.current.bubbles, hasLength(2));
+      final second = find.byKey(const Key('translation-bubble-1'));
+      expect(second, findsNothing);
+      final toggle = find.byKey(const Key('toggle-dialogue-groups'));
+      await tester.ensureVisible(toggle);
+      await tester.tap(toggle);
+      await tester.pump();
+      expect(second, findsOneWidget);
+      await tester.tap(toggle);
+      await tester.pump();
+      expect(second, findsNothing);
+      debugPrint('REVERSIBLE_DIALOGUE_GROUPS=passed');
       expect(requests.length, 3);
       await tester.ensureVisible(find.byKey(const Key('translate-all-images')));
       await tester.tap(find.byKey(const Key('translate-all-images')));

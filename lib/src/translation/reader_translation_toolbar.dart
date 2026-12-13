@@ -383,6 +383,19 @@ class _ReaderTranslationToolbarState extends State<ReaderTranslationToolbar> {
                                                                   ? '原图'
                                                                   : '译文',
                                                               c.toggleVisible),
+                                                          if (!c.editing &&
+                                                              c.current.bubbles
+                                                                      .length >
+                                                                  1)
+                                                            _button(
+                                                                c.current
+                                                                        .combineNearby
+                                                                    ? '分开显示'
+                                                                    : '合并近框',
+                                                                c.exporting
+                                                                    ? null
+                                                                    : c.toggleNearby,
+                                                                key: 'toggle-dialogue-groups'),
                                                           _button(
                                                               '清空译文',
                                                               c.exporting
@@ -411,7 +424,7 @@ class _ReaderTranslationToolbarState extends State<ReaderTranslationToolbar> {
                                                         ]),
                                                         if (c.editing) ...[
                                                           const Text(
-                                                              '拖动框左上角移动，右下角缩放；也可点选框后使用下方按钮。'),
+                                                              '调整时会拆开合并框。拖动左上角移动，右下角缩放，也可点选后使用下方按钮。'),
                                                           Wrap(children: [
                                                             _editHandle(
                                                                 '移动', false),
