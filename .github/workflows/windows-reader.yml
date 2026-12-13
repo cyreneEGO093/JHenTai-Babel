@@ -1,0 +1,60 @@
+name: Windows reader verification
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 50
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install pinned Flutter and shorten build paths
+        run: |
+          $ErrorActionPreference='Stop'
+          $zip = Join-Path $env:RUNNER_TEMP 'flutter.zip'
+          curl.exe --fail --location --retry 3 https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_3.44.8-stable.zip -o $zip
+          if ((Get-FileHash $zip).Hash -ne '095c108a08e0377d8a6501fed65aeb288908a070ed3f135e525dc6431c7686e4') { throw 'SDK digest mismatch' }
+          7z x $zip -oD:\sdk -bso0
+          if ($LASTEXITCODE) { throw 'SDK extraction failed' }
+          'D:\sdk\flutter\bin' >> $env:GITHUB_PATH
+          'PUB_CACHE=D:\pub' >> $env:GITHUB_ENV
+          git archive -o D:\source.tar HEAD
+          New-Item -Type Directory D:\src | Out-Null
+          tar -xf D:\source.tar -C D:\src
+      - name: Restore locked dependencies
+        working-directory: D:\src
+        run: |
+          flutter config --no-analytics --enable-windows-desktop
+          flutter pub get --enforce-lockfile
+      - name: Unit and widget tests
+        working-directory: D:\src
+        run: flutter test --no-pub -r expanded
+      - name: Native Windows integration on loopback
+        working-directory: D:\src
+        run: flutter test integration_test/translation_smoke_test.dart -d windows -r expanded
+      - name: Compile and verify package
+        working-directory: D:\src
+        run: |
+          flutter build windows --release -t lib/src/main.dart
+          if ($LASTEXITCODE) { throw 'Windows build failed' }
+          $dir = 'build\windows\x64\runner\Release'
+          foreach($part in @('JHenTai-Babel.exe','flutter_windows.dll','data\app.so','data\icudtl.dat','sqlite3.dll')) {
+            if (!(Test-Path (Join-Path $dir $part))) { throw "Missing $part" }
+          }
+          if (Test-Path "$dir\*integration_test*") { throw 'Test plugin in release' }
+          $exe = Get-Item "$dir\JHenTai-Babel.exe"
+          if ($exe.VersionInfo.ProductName -ne 'JHenTai-Babel') { throw 'Unexpected product' }
+          (Get-FileHash $exe).Hash
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: babel-windows-x64
+          path: |
+            D:\src\build\windows\x64\runner\Release
+            !D:\src\build\windows\x64\runner\Release\**\*.pdb
+          if-no-files-found: error
+          retention-days: 7
