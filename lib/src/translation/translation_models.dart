@@ -15,10 +15,43 @@ class TranslationBubble {
   final String original;
   final String translated;
   final Rect bounds; // 0..1, relative to the image's painted rectangle.
-  const TranslationBubble(this.original, this.translated, this.bounds);
+  final Map<String, String> terms;
+  final int? background;
+  const TranslationBubble(this.original, this.translated, this.bounds,
+      {this.terms = const {}, this.background});
+
+  static TranslationBubble fromResult(
+      String source, String target, Rect bounds, dynamic suggestions) {
+    // Admit only short names grounded in both sides of this exact pair.
+    final terms = <String, String>{};
+    if (suggestions is Map) {
+      final name = RegExp(r"^[\p{L}\p{M}\p{N}・\- ']{1,28}$", unicode: true);
+      for (final e in suggestions.entries.take(6)) {
+        if (e.key is! String || e.value is! String) {
+          continue;
+        }
+        final a = (e.key as String).trim(), b = (e.value as String).trim();
+        if (a.length >= 2 &&
+            b.isNotEmpty &&
+            name.hasMatch(a) &&
+            name.hasMatch(b) &&
+            source.replaceAll('\n', '').contains(a) &&
+            target.contains(b)) {
+          terms[a] = b;
+        }
+      }
+    }
+    return TranslationBubble(source, target, bounds,
+        terms: Map.unmodifiable(terms));
+  }
+
+  TranslationBubble withBackground(int color) =>
+      TranslationBubble(original, translated, bounds,
+          terms: terms, background: color);
 
   TranslationBubble withBounds(Rect value) =>
-      TranslationBubble(original, translated, value);
+      TranslationBubble(original, translated, value,
+          terms: terms, background: background);
 
   static List<TranslationBubble> parse(String content) {
     final dynamic decoded = parseJsonContent(content);
@@ -38,11 +71,12 @@ class TranslationBubble {
           box[3] <= box[1]) {
         throw const TranslationFailure('译文坐标超出图片范围，请尝试框选翻译。');
       }
-      return TranslationBubble(
+      return TranslationBubble.fromResult(
         validText(item['original'], allowEmpty: true),
         validText(item['translated']),
         Rect.fromLTRB(
             box[1] / 1000, box[0] / 1000, box[3] / 1000, box[2] / 1000),
+        item['terms'],
       );
     }).toList(growable: false);
   }

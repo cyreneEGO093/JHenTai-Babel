@@ -3,7 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'reader_translation_controller.dart';
-import 'translation_store.dart';
+import 'translation_layout.dart';
 import 'translation_pointer_area.dart';
 
 /// Image-relative translations and edit handles; the toolbar stays in the viewport.
@@ -177,7 +177,7 @@ class _TranslationImageLayerState extends State<TranslationImageLayer> {
     final selected = controller.editing &&
         controller.activeIndex == widget.pageIndex &&
         controller.selectedBubble == index;
-    final settings = translationStore.settings;
+    final settings = controller.settings();
     return Positioned.fromRect(
         rect: Rect.fromLTWH(r.left * size.width, r.top * size.height,
             r.width * size.width, r.height * size.height),
@@ -192,28 +192,11 @@ class _TranslationImageLayerState extends State<TranslationImageLayer> {
                       onUpdate: (d) => _drag(index, d.globalPosition),
                       onEnd: (_) => _endDrag(),
                       onCancel: _endDrag,
-                      child: Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: settings.opacity),
-                              borderRadius: BorderRadius.circular(6),
-                              border: selected ? Border.all(color: Colors.blue, width: 2) : null,
-                              boxShadow: const [
-                                BoxShadow(color: Colors.black26, blurRadius: 2)
-                              ]),
-                          child: Center(
-                              child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: SizedBox(
-                                      width: (r.width * size.width - 8)
-                                          .clamp(12, double.infinity),
-                                      child: Text(bubble.translated,
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                              color: const Color(0xff102019),
-                                              fontSize: settings.fontSize,
-                                              height: 1.25,
-                                              decoration: TextDecoration.none)))))))),
+                      child: DialogueOverlay(
+                          bubble: bubble,
+                          settings: settings,
+                          size: bubbleRect(bubble, size).size,
+                          selected: selected))),
             ])));
   }
 

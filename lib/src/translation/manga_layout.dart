@@ -14,7 +14,9 @@ Future<List<OcrLine>> arrangeMangaLines(List<OcrLine> input, ui.Image image,
   }
   final lines = filterEffects ? filterMangaEffects(input) : input;
   final merged = combineOcrLines(lines, w, h);
-  if (merged.length < 2) return merged;
+  if (merged.length < 2) {
+    return merged;
+  }
 
   final scale = math.min(1.0, 640 / math.max(w, h));
   final sw = math.max(1, (w * scale).round());
@@ -32,7 +34,9 @@ Future<List<OcrLine>> arrangeMangaLines(List<OcrLine> input, ui.Image image,
   try {
     thumbnail = await pic.toImage(sw, sh);
     final data = await thumbnail.toByteData();
-    if (data == null) return merged;
+    if (data == null) {
+      return merged;
+    }
     final rgba =
         data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
     final map = _Gutters(sw, sh, rgba);
@@ -51,12 +55,16 @@ List<OcrLine> filterMangaEffects(List<OcrLine> input) {
   final count = <String, int>{};
   for (final line in input) {
     final match = sound.firstMatch(line.text.trim());
-    if (match != null) count.update(match[1]!, (v) => v + 1, ifAbsent: () => 1);
+    if (match != null) {
+      count.update(match[1]!, (v) => v + 1, ifAbsent: () => 1);
+    }
   }
   return input.where((line) {
     final text = line.text.trim();
     if (line.confidence < .8 &&
-        RegExp(r'^[^\p{L}\p{N}]+$', unicode: true).hasMatch(text)) return false;
+        RegExp(r'^[^\p{L}\p{N}]+$', unicode: true).hasMatch(text)) {
+      return false;
+    }
     final match = sound.firstMatch(text);
     return match == null || (count[match[1]] ?? 0) < 3;
   }).toList();
@@ -71,7 +79,9 @@ class _Gutters {
   /// unrelated panels on the same side aren't read as a single column.
   int? _cut(List<OcrLine> lines, bool rows, int start, int end, int a, int b) {
     final span = b - a;
-    if (span < 12 || end - start < 16) return null;
+    if (span < 12 || end - start < 16) {
+      return null;
+    }
     final ink = List<int>.filled(end - start, 0);
     for (var i = start; i < end; i++) {
       var offset = (rows ? i * width + a : a * width + i) * 4;
@@ -79,19 +89,25 @@ class _Gutters {
       for (var j = a; j < b; j++, offset += step) {
         if (rgba[offset] < 231 ||
             rgba[offset + 1] < 231 ||
-            rgba[offset + 2] < 231) ink[i - start]++;
+            rgba[offset + 2] < 231) {
+          ink[i - start]++;
+        }
       }
     }
     final maxInk = span * .012;
     int? best;
     var score = 0.0;
     for (int i = 1; i < ink.length - 1; i++) {
-      if (ink[i] > maxInk) continue;
+      if (ink[i] > maxInk) {
+        continue;
+      }
       final first = i;
       while (i < ink.length && ink[i] <= maxInk) {
         i++;
       }
-      if (i >= ink.length) break;
+      if (i >= ink.length) {
+        break;
+      }
       final cut = start + (first + i) ~/ 2;
       final coord = cut / (rows ? height : width);
       var before = false, after = false, crosses = false;
@@ -109,14 +125,22 @@ class _Gutters {
           after = true;
         }
       }
-      if (crosses || !before || !after) continue;
+      if (crosses || !before || !after) {
+        continue;
+      }
       var low = 0, high = 0;
       for (int k = 0; k < 4; k++) {
-        if (first - 1 - k >= 0) low = math.max(low, ink[first - 1 - k]);
-        if (i + k < ink.length) high = math.max(high, ink[i + k]);
+        if (first - 1 - k >= 0) {
+          low = math.max(low, ink[first - 1 - k]);
+        }
+        if (i + k < ink.length) {
+          high = math.max(high, ink[i + k]);
+        }
       }
       final strength = math.min(low, high) / span;
-      if (strength < .14 || (i - first < 2 && strength < .4)) continue;
+      if (strength < .14 || (i - first < 2 && strength < .4)) {
+        continue;
+      }
       final candidate = strength * math.min(6, i - first);
       if (candidate > score) {
         score = candidate;
@@ -128,7 +152,9 @@ class _Gutters {
 
   List<OcrLine> order(
       List<OcrLine> lines, int x, int y, int right, int bottom, int depth) {
-    if (lines.length < 2 || depth >= 12) return lines;
+    if (lines.length < 2 || depth >= 12) {
+      return lines;
+    }
     final row = _cut(lines, true, y, bottom, x, right);
     if (row != null) {
       bool above(OcrLine l) => l.bounds.center.dy * height < row;
@@ -157,8 +183,9 @@ class _Gutters {
       final band = [first];
       pending.removeWhere((line) {
         if (line.bounds.top - first.bounds.top >
-            .48 * math.min(first.bounds.height, line.bounds.height))
+            .48 * math.min(first.bounds.height, line.bounds.height)) {
           return false;
+        }
         band.add(line);
         return true;
       });

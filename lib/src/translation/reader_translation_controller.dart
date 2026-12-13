@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'image_preprocessor.dart';
+import 'reader_translation_cache.dart';
+import 'translation_layout.dart';
+import 'translation_export.dart';
 import 'translation_client.dart';
 import 'translation_models.dart';
 import 'translation_settings.dart';
@@ -24,6 +29,8 @@ class ReaderTranslationPage {
 /// Owns text results for one reading session, never a cache of decoded images.
 class ReaderTranslationController extends ChangeNotifier {
   final int pageCount;
+  final String workId;
+  final ReaderTranslationCache cache;
   final ReaderImageLoader loadImage;
   final TranslationClient client;
   final TranslationSettings Function() settings;
@@ -38,6 +45,8 @@ class ReaderTranslationController extends ChangeNotifier {
   bool selecting = false;
   bool busy = false;
   bool batching = false;
+  bool exporting = false;
+  bool savingFile = false;
   int completed = 0;
   int failed = 0;
   int skipped = 0;
@@ -46,20 +55,26 @@ class ReaderTranslationController extends ChangeNotifier {
   bool _disposed = false;
   bool _cancelRequested = false;
   String _fingerprint = '';
+  bool _wasSaving = false;
 
   ReaderTranslationController(
       {required this.pageCount,
+      this.workId = '',
+      ReaderTranslationCache? cache,
       required this.loadImage,
       this.activeIndex = 0,
       TranslationClient? client,
       TranslationSettings Function()? settings,
       Future<void> Function()? ensureSettings})
-      : client = client ?? translationClient,
+      : cache = cache ?? readerTranslationCache,
+        client = client ?? translationClient,
         settings = settings ?? (() => translationStore.settings),
         ensureSettings = ensureSettings ?? translationStore.load,
         _listenSettings = settings == null {
+    ReaderTranslationCache.cleared.addListener(_cleared);
     if (_listenSettings) {
       _fingerprint = _settingsFingerprint();
+      _wasSaving = _saving;
       translationStore.addListener(_settingsChanged);
     }
   }
@@ -74,25 +89,184 @@ class ReaderTranslationController extends ChangeNotifier {
     }
   }
 
-  String _settingsFingerprint() => jsonEncode(settings().toJson()
-    ..remove('opacity')
-    ..remove('fontSize')
-    ..remove('toolScale'));
-  void _settingsChanged() {
-    final next = _settingsFingerprint();
-    if (next != _fingerprint) {
-      if (_token != null) {
-        cancel();
-      }
-      _pages.clear();
-      selectedBubble = null;
-      _fingerprint = next;
+  String _pageKey(int index) =>
+      jsonEncode([workId, pageCount, translationIdentity(settings()), index]);
+  bool get _saving => workId.isNotEmpty && settings().savePages;
+  final _restored = <int>{};
+  final _pending = <int, Timer>{};
+  int _session = 0;
+  String? cacheWarning;
+
+  void _flushEdits() {
+    for (final i in _pending.keys.toList()) {
+      unawaited(_persist(i));
+    }
+  }
+
+  void _cleared() {
+    _session++;
+    for (final timer in _pending.values) {
+      timer.cancel();
+    }
+    _pending.clear();
+    _restored.clear();
+    _pages.clear();
+    selectedBubble = null;
+    cacheWarning = null;
+    if (_token != null) {
+      cancel();
     }
     changed();
   }
 
-  void attach(int index, ReaderImageSurface surface) =>
-      _surfaces[index] = surface;
+  Future<void> restore(int index) async {
+    if (_disposed || workId.isEmpty || index < 0 || index >= pageCount) {
+      return;
+    }
+    await ensureSettings();
+    if (_disposed || !_saving || _restored.contains(index)) {
+      return;
+    }
+    final session = _session;
+    final rev = _revisions[index];
+    final key = _pageKey(index);
+    try {
+      final entry = await cache.read(key);
+      if (_disposed ||
+          session != _session ||
+          _revisions[index] != rev ||
+          !_saving ||
+          key != _pageKey(index) ||
+          !_restored.add(index)) {
+        return;
+      }
+      if (entry != null) {
+        final state = page(index);
+        state.bubbles = entry.bubbles;
+        state.original = entry.original;
+        state.translated = entry.complete;
+        changed();
+      }
+    } catch (_) {
+      cacheWarning = '无法读取本地译文，请检查可用空间。';
+      changed();
+    }
+  }
+
+  Future<void> _persist(int index, {bool remove = false}) async {
+    _pending.remove(index)?.cancel();
+    if (!_saving) {
+      return;
+    }
+    _restored.add(index);
+    final key = _pageKey(index);
+    final state = _pages[index];
+    try {
+      if (remove) {
+        await cache.remove(key);
+      } else if (state != null &&
+          (state.translated || state.original.isNotEmpty)) {
+        await cache.write(
+            key,
+            StoredPage(state.bubbles, state.original, state.translated),
+            ReaderTranslationCache.generation);
+      }
+    } catch (_) {
+      cacheWarning = remove ? '未能移除本地副本。' : '译文仅保留在本次阅读中，写入缓存失败。';
+      changed();
+    }
+  }
+
+  Future<TranslationSettings> _dialogue(
+      int index, TranslationSettings config) async {
+    if (!config.useContext || index == 0) {
+      return config;
+    }
+    final session = _session;
+    final recent = <List<String>>[];
+    String brief(String s) => String.fromCharCodes(s.runes.take(80));
+    for (int i = index - 2; i < index; i++) {
+      if (i < 0) {
+        continue;
+      }
+      await restore(i);
+      if (_disposed || session != _session) {
+        return config;
+      }
+      for (final b in _pages[i]?.bubbles ?? const <TranslationBubble>[]) {
+        if (b.original.isNotEmpty) {
+          recent.add([brief(b.original), brief(b.translated)]);
+        }
+      }
+    }
+    final names = <String, String>{};
+    final fixed = config.glossary
+        .split('\n')
+        .map((s) => s.split('=').first.trim())
+        .toSet();
+    // Skip future pages even if the reader has already visited them.
+    final earlier = _pages.keys.where((i) => i < index).toList()..sort();
+    for (final i in earlier) {
+      for (final b in _pages[i]!.bubbles) {
+        for (final e in b.terms.entries) {
+          if (!fixed.contains(e.key)) {
+            names.putIfAbsent(e.key, () => e.value);
+          }
+        }
+        if (names.length >= 32) {
+          break;
+        }
+      }
+      if (names.length >= 32) {
+        break;
+      }
+    }
+    if (names.isEmpty && recent.isEmpty) {
+      return config;
+    }
+    return config.forDialogue(jsonEncode({
+      'names': Map.fromEntries(names.entries.take(32)),
+      'pairs': recent.length <= 6 ? recent : recent.sublist(recent.length - 6)
+    }));
+  }
+
+  String _settingsFingerprint() => translationIdentity(settings());
+
+  void _settingsChanged() {
+    final next = _settingsFingerprint();
+    final configChanged = next != _fingerprint;
+    final storageChanged = _saving != _wasSaving;
+    _wasSaving = _saving;
+    _fingerprint = next;
+    if (configChanged) {
+      _cleared();
+    } else if (storageChanged) {
+      // A storage preference is not a translation change. Keep the current
+      // session and never replace fresh edits with older entries on disk.
+      _session++;
+      _restored.clear();
+      _flushEdits();
+      if (_saving) {
+        for (final entry in _pages.entries) {
+          if (entry.value.translated || entry.value.original.isNotEmpty) {
+            unawaited(_persist(entry.key));
+          }
+        }
+      }
+    }
+    if (_saving && (configChanged || storageChanged)) {
+      for (final index in _surfaces.keys) {
+        unawaited(restore(index));
+      }
+    }
+    changed();
+  }
+
+  void attach(int index, ReaderImageSurface surface) {
+    _surfaces[index] = surface;
+    unawaited(restore(index));
+  }
+
   void detach(int index, ReaderImageSurface surface) {
     if (identical(_surfaces[index], surface)) {
       _surfaces.remove(index);
@@ -104,6 +278,7 @@ class ReaderTranslationController extends ChangeNotifier {
       return;
     }
     activeIndex = index;
+    unawaited(restore(index));
     selectedBubble = null;
     selecting = false;
     changed();
@@ -141,6 +316,7 @@ class ReaderTranslationController extends ChangeNotifier {
 
   void resetBounds() {
     current.bubbles = List.of(current.original);
+    unawaited(_persist(activeIndex));
     selectedBubble = null;
     changed();
   }
@@ -149,6 +325,7 @@ class ReaderTranslationController extends ChangeNotifier {
   void discardCurrent() {
     _revisions[activeIndex] = (_revisions[activeIndex] ?? 0) + 1;
     _pages.remove(activeIndex);
+    unawaited(_persist(activeIndex, remove: true));
     selectedBubble = null;
     editing = false;
     selecting = false;
@@ -162,6 +339,7 @@ class ReaderTranslationController extends ChangeNotifier {
       return;
     }
     current.bubbles = List.of(current.bubbles)..removeAt(index);
+    unawaited(_persist(activeIndex));
     selectedBubble = null;
     changed();
   }
@@ -172,7 +350,74 @@ class ReaderTranslationController extends ChangeNotifier {
       return;
     }
     items[bubble] = items[bubble].withBounds(bounds);
+    if (_saving) {
+      _pending.remove(index)?.cancel();
+      _pending[index] =
+          Timer(const Duration(milliseconds: 300), () => _persist(index));
+    }
     changed();
+  }
+
+  Future<void> exportBook({ExportDestination save = saveTranslatedBook}) async {
+    if (busy || _disposed) {
+      return;
+    }
+    exporting = busy = true;
+    _cancelRequested = false;
+    selecting = editing = false;
+    status = '正在查找已翻译页面…';
+    changed();
+    try {
+      await ensureSettings();
+      if (_disposed || _cancelRequested) {
+        return;
+      }
+      final token = _token = CancelToken();
+      final pages = <int, List<TranslationBubble>>{};
+      for (int i = 0; i < pageCount; i++) {
+        if (_saving) {
+          await restore(i);
+        }
+        if (token.isCancelled || _disposed) {
+          return;
+        }
+        final state = _pages[i];
+        if (state != null && state.bubbles.isNotEmpty) {
+          pages[i] = List.of(state.bubbles);
+        }
+      }
+      final ok = await exportTranslatedBook(
+        pages: pages,
+        token: token,
+        settings: settings(),
+        load: (index, token) async =>
+            _surfaces[index]?.snapshot() ?? await loadImage(index, token),
+        progress: (index, total) {
+          status = '正在导出第 ' + (index + 1).toString() + ' 页，共 $total 张';
+          changed();
+        },
+        save: (file) async {
+          if (_disposed || token.isCancelled) {
+            return false;
+          }
+          savingFile = true;
+          status = '请选择 CBZ 保存位置。';
+          changed();
+          return save(file);
+        },
+      );
+      if (!token.isCancelled) {
+        status = ok ? '已导出 ' + pages.length.toString() + ' 张译图。' : '已取消导出。';
+      }
+    } catch (e) {
+      if (!_cancelRequested) {
+        status = e is TranslationFailure ? e.message : '导出失败，请检查原图、文件权限和可用空间。';
+      }
+    } finally {
+      _token = null;
+      savingFile = exporting = busy = false;
+      changed();
+    }
   }
 
   void cancel() {
@@ -180,12 +425,12 @@ class ReaderTranslationController extends ChangeNotifier {
     _token?.cancel();
     selecting = false;
     if (busy) {
-      status = '已停止；已完成的译文会保留。';
+      status = exporting ? '已停止导出。' : '已停止；已完成的译文会保留。';
     }
     changed();
   }
 
-  Future<void> translate({Rect? crop, bool all = false}) async {
+  Future<void> translate({Rect? crop, bool all = false, int ahead = 0}) async {
     if (busy || _disposed) {
       return;
     }
@@ -204,23 +449,27 @@ class ReaderTranslationController extends ChangeNotifier {
         return;
       }
       final config = settings();
-      config.validate(requireKey: true);
-      if (config.imageBackend == 'localOcr' &&
-          (!localOcr.supported || (await localOcr.status())['ready'] != true)) {
-        throw const TranslationFailure('请在 Android 翻译设置中先下载本地 OCR 模型。');
-      }
-      if (_disposed || _cancelRequested) {
-        return;
-      }
+      bool validated = false;
+      final batch = all || ahead > 0;
       token = CancelToken();
       _token = token;
-      batching = all;
+      batching = batch;
       selecting = false;
       completed = 0;
       failed = 0;
       skipped = 0;
-      final targets =
-          all ? List.generate(pageCount, (i) => i) : [requestedIndex];
+      final targets = all
+          ? List.generate(pageCount, (i) => i)
+          : ahead > 0
+              ? [
+                  for (int i = requestedIndex + 1;
+                      i <
+                          math.min(pageCount,
+                              requestedIndex + 1 + math.min(ahead, 3));
+                      i++)
+                    i
+                ]
+              : [requestedIndex];
       for (final index in targets) {
         if (token.isCancelled || _disposed) {
           break;
@@ -229,8 +478,37 @@ class ReaderTranslationController extends ChangeNotifier {
           skipped++;
           continue;
         }
-        if (all && page(index).translated) {
+        await restore(index);
+        if (token.isCancelled || _disposed) {
+          break;
+        }
+        if (!valid(index)) {
+          skipped++;
+          continue;
+        }
+        if (crop == null && page(index).translated) {
+          if (!batch) {
+            page(index).visible = true;
+            status = '已复用译文。清空后可重新翻译。';
+          }
           completed++;
+          continue;
+        }
+        if (!validated) {
+          config.validate(requireKey: true);
+          if (config.imageBackend == 'localOcr' &&
+              (!localOcr.supported ||
+                  (await localOcr.status())['ready'] != true)) {
+            throw const TranslationFailure('请在 Android 翻译设置中先下载本地 OCR 模型。');
+          }
+          validated = true;
+        }
+        final active = await _dialogue(index, config);
+        if (token.isCancelled || _disposed) {
+          break;
+        }
+        if (!valid(index)) {
+          skipped++;
           continue;
         }
         status = '正在翻译第 ' + (index + 1).toString() + ' / $pageCount 张';
@@ -241,6 +519,10 @@ class ReaderTranslationController extends ChangeNotifier {
           pixels ??= await loadImage(index, token);
           if (token.isCancelled) {
             throw token.cancelError!;
+          }
+          final palette = await PagePalette.sample(pixels);
+          if (token.isCancelled || _disposed) {
+            break;
           }
           List<TranslationBubble> result;
           if (config.imageBackend == 'localOcr') {
@@ -262,7 +544,7 @@ class ReaderTranslationController extends ChangeNotifier {
             pixels = null;
             status = '正在翻译识别出的文字（图片不上传）';
             changed();
-            result = await client.ocrText(lines, config, cancelToken: token);
+            result = await client.ocrText(lines, active, cancelToken: token);
           } else {
             final prepared = await prepareTranslationImage(pixels, crop: crop);
             pixels.dispose();
@@ -274,7 +556,7 @@ class ReaderTranslationController extends ChangeNotifier {
               skipped++;
               continue;
             }
-            result = await client.image(prepared.dataUrl, config,
+            result = await client.image(prepared.dataUrl, active,
                 crop: crop, cancelToken: token);
           }
           if (token.isCancelled || _disposed) {
@@ -283,6 +565,12 @@ class ReaderTranslationController extends ChangeNotifier {
           if (!valid(index)) {
             skipped++;
             continue;
+          }
+          if (palette != null) {
+            result = [
+              for (final item in result)
+                item.withBackground(palette.background(item.bounds))
+            ];
           }
           final state = page(index);
           state.bubbles = crop == null ? result : [...state.bubbles, ...result];
@@ -293,8 +581,12 @@ class ReaderTranslationController extends ChangeNotifier {
           if (activeIndex == index) {
             selectedBubble = null;
           }
+          await _persist(index);
+          if (token.isCancelled || _disposed) {
+            break;
+          }
           completed++;
-          if (!all) {
+          if (!batch) {
             status = result.isEmpty ? '未识别到文字。' : '图片翻译完成。';
           }
         } catch (error) {
@@ -307,7 +599,8 @@ class ReaderTranslationController extends ChangeNotifier {
           }
           failed++;
           status = translationError(error);
-          if (!all ||
+          if (!batch ||
+              ahead > 0 ||
               (error is TranslationFailure &&
                   (error.status == 401 || error.status == 402))) {
             break;
@@ -316,6 +609,9 @@ class ReaderTranslationController extends ChangeNotifier {
           pixels?.dispose();
         }
         changed();
+      }
+      if (ahead > 0 && !token.isCancelled && failed == 0) {
+        status = "预翻译完成，共 $completed 张。";
       }
       if (all &&
           !token.isCancelled &&
@@ -337,6 +633,8 @@ class ReaderTranslationController extends ChangeNotifier {
 
   @override
   void dispose() {
+    ReaderTranslationCache.cleared.removeListener(_cleared);
+    _flushEdits();
     _disposed = true;
     _token?.cancel();
     if (_listenSettings) {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Offline native test: synthetic fixture and a loopback OpenAI-compatible API.
 import 'dart:convert';
+import 'package:archive/archive.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
@@ -229,6 +230,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       expect(
           find.byKey(const Key('translation-move-corner-0-0')), findsNothing);
+      await tester.ensureVisible(find.text('调整'));
       await tester.tap(find.text('调整'));
       await tester.pump();
       final bubbleFinder = find.byKey(const Key('translation-bubble-0'));
@@ -287,6 +289,19 @@ void main() {
       // Printed path contains no user content; the fixture is generated above.
       debugPrint('TRANSLATION_SMOKE_SCREENSHOT=$output');
       final beforeClear = requests.length;
+      var saved = false;
+      await session.exportBook(save: (file) async {
+        final cbz =
+            ZipDecoder().decodeBytes(await file.readAsBytes(), verify: true);
+        expect(cbz.files.map((f) => f.name),
+            ['000001.png', '000002.png', '000003.png']);
+        saved = true;
+        return true;
+      });
+      expect(saved, isTrue, reason: session.status);
+      expect(requests.length, beforeClear);
+      debugPrint('READER_CBZ_ROUNDTRIP=passed');
+      await tester.pump();
       await tester
           .ensureVisible(find.byKey(const Key('discard-image-translation')));
       await tester.tap(find.byKey(const Key('discard-image-translation')));

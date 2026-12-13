@@ -138,7 +138,9 @@ List<OcrLine> combineOcrLines(List<OcrLine> input, int width, int height) {
   // Insert adjacent columns in reading order. A middle column must not
   // leave the two sides disconnected because their top edges differ.
   unique.sort((a, b) {
-    if (vertical(a) != vertical(b)) return vertical(a) ? -1 : 1;
+    if (vertical(a) != vertical(b)) {
+      return vertical(a) ? -1 : 1;
+    }
     return vertical(a)
         ? b.bounds.center.dx.compareTo(a.bounds.center.dx)
         : a.bounds.top.compareTo(b.bounds.top);

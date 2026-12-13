@@ -80,6 +80,11 @@ class ReadPageLogic extends GetxController with WidgetsBindingObserver, GalleryI
   ReadPageState state = ReadPageState();
 
   late final translation = ReaderTranslationController(
+    workId: [
+      state.readPageInfo.mode.name, state.readPageInfo.gid,
+      state.readPageInfo.readProgressRecordStorageKey,
+      if (state.readPageInfo.mode == ReadMode.local) state.readPageInfo.images?.firstOrNull?.path,
+    ].join('|'),
     pageCount: state.readPageInfo.pageCount,
     activeIndex: state.readPageInfo.currentImageIndex,
     loadImage: _loadTranslationImage,

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import 'package:flutter/material.dart';
 import 'translation_settings.dart';
+import 'reader_translation_cache.dart';
 import 'translation_store.dart';
 import 'translation_widgets.dart';
 import 'translation_client.dart';
@@ -22,6 +23,40 @@ class TranslationSettingsPage extends StatefulWidget {
 class _TranslationSettingsPageState extends State<TranslationSettingsPage> {
   final _fields = <String, TextEditingController>{};
   bool _loaded = false;
+  bool _useContext = false;
+  bool _savePages = false;
+
+  Future<void> _clearCache() async {
+    final consent = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+                title: const Text('删除所有作品的本地译文？'),
+                content: const Text('当前阅读中的译文和框位也会清空，正在翻译的任务会停止。原图和导出文件会保留。'),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('取消')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('全部清空'))
+                ]));
+    if (!mounted || consent != true) {
+      return;
+    }
+    try {
+      await readerTranslationCache.clear();
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('本地译文已清空')));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('部分缓存未能删除，请重试')));
+      }
+    }
+  }
+
   bool _busy = false;
   bool _showKey = false;
   String? _message;
@@ -48,6 +83,8 @@ class _TranslationSettingsPageState extends State<TranslationSettingsPage> {
       }
       _fields['apiKey'] = TextEditingController(text: settings.apiKey);
       setState(() {
+        _useContext = settings.useContext;
+        _savePages = settings.savePages;
         _opacity = settings.opacity;
         _fontSize = settings.fontSize;
         _scale = settings.toolScale;
@@ -121,6 +158,8 @@ class _TranslationSettingsPageState extends State<TranslationSettingsPage> {
   TranslationSettings _value() => TranslationSettings.fromJson({
         for (final entry in _fields.entries)
           if (entry.key != 'apiKey') entry.key: entry.value.text.trim(),
+        'useContext': _useContext,
+        'savePages': _savePages,
         'opacity': _opacity,
         'fontSize': _fontSize,
         'toolScale': _scale,
@@ -265,6 +304,26 @@ class _TranslationSettingsPageState extends State<TranslationSettingsPage> {
                             lines: 4,
                             max: 3000,
                             hint: '每行填写：原文 = 固定译名。用于角色、技能和职业名称。'),
+                        SwitchListTile.adaptive(
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text('沿用前文和角色译名'),
+                            subtitle: const Text(
+                                '翻译时向当前服务附带本作品前两页最多 6 组对白、同页前文和自动提取的译名。手动术语表优先。'),
+                            value: _useContext,
+                            onChanged: (v) => setState(() => _useContext = v)),
+                        SwitchListTile.adaptive(
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text('在本机保留译文'),
+                            subtitle: const Text(
+                                '在应用目录明文保存原文、译文和框位，约 32 MB。重新打开时自动恢复，关闭后已有文件仍保留。'),
+                            value: _savePages,
+                            onChanged: (v) => setState(() => _savePages = v)),
+                        Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton.icon(
+                                icon: const Icon(Icons.delete_outline),
+                                onPressed: _clearCache,
+                                label: const Text('清空所有作品的本地译文'))),
                         Text('遮罩不透明度：${(_opacity * 100).round()}%'),
                         Slider(
                             value: _opacity,

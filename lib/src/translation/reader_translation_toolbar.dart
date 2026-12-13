@@ -115,6 +115,48 @@ class _ReaderTranslationToolbarState extends State<ReaderTranslationToolbar> {
     widget.onPageSelected?.call(index);
   }
 
+  Future<void> _export() async {
+    final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+                title: const Text('导出译图为 CBZ？'),
+                content: const Text(
+                    '按原页码导出本作品所有带译文的页面，包括框选和手动调整。在线作品可能需要下载原图，导出不会调用翻译 API。文件中包含图片和译文，请妥善保管。'),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('取消')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('开始导出')),
+                ]));
+    if (mounted && ok == true) {
+      await c.exportBook();
+    }
+  }
+
+  Future<void> _translateAhead() async {
+    final count = math.min(3, c.pageCount - c.activeIndex - 1);
+    final index = c.activeIndex;
+    final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+                title: Text('预翻译后 $count 张？'),
+                content: const Text(
+                    '将按顺序读取未浏览的图片并调用当前翻译服务，可能产生费用。会跳过已经翻译的图片，可随时停止。'),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('取消')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('开始预翻译')),
+                ]));
+    if (mounted && confirmed == true && index == c.activeIndex) {
+      await c.translate(ahead: count);
+    }
+  }
+
   Widget _dragArea(
           {required Widget child,
           required Size viewport,
@@ -305,7 +347,25 @@ class _ReaderTranslationToolbarState extends State<ReaderTranslationToolbar> {
                                                                               true),
                                                               key:
                                                                   'translate-all-images'),
-                                                          if (c.busy)
+                                                          if (c.activeIndex +
+                                                                  1 <
+                                                              c.pageCount)
+                                                            _button(
+                                                                '预翻后续',
+                                                                c.busy
+                                                                    ? null
+                                                                    : _translateAhead,
+                                                                key:
+                                                                    'translate-ahead'),
+                                                          _button(
+                                                              '导出 CBZ',
+                                                              c.busy
+                                                                  ? null
+                                                                  : _export,
+                                                              key:
+                                                                  'export-cbz'),
+                                                          if (c.busy &&
+                                                              !c.savingFile)
                                                             _button(
                                                                 '停止', c.cancel,
                                                                 key:
@@ -323,17 +383,20 @@ class _ReaderTranslationToolbarState extends State<ReaderTranslationToolbar> {
                                                                   ? '原图'
                                                                   : '译文',
                                                               c.toggleVisible),
-                                                          _button('清空译文',
-                                                              c.discardCurrent,
-                                                              key:
-                                                                  'discard-image-translation'),
+                                                          _button(
+                                                              '清空译文',
+                                                              c.exporting
+                                                                  ? null
+                                                                  : c.discardCurrent,
+                                                              key: 'discard-image-translation'),
                                                           _button(
                                                               c.editing
                                                                   ? '完成调整'
                                                                   : '调整',
-                                                              c.current.bubbles
-                                                                          .isEmpty &&
-                                                                      !c.editing
+                                                              c.exporting ||
+                                                                      c.current.bubbles
+                                                                              .isEmpty &&
+                                                                          !c.editing
                                                                   ? null
                                                                   : c.toggleEditing),
                                                           IconButton(
@@ -373,6 +436,9 @@ class _ReaderTranslationToolbarState extends State<ReaderTranslationToolbar> {
                                                               c.failed
                                                                   .toString() +
                                                               ' 张'),
+                                                        if (c.cacheWarning !=
+                                                            null)
+                                                          Text(c.cacheWarning!),
                                                         if (c.status != null)
                                                           Text(c.status!,
                                                               key: const Key(

@@ -15,7 +15,7 @@
 
 ```text
 flutter doctor -v
-flutter pub get
+flutter pub get --enforce-lockfile
 flutter test test/translation
 ```
 
@@ -60,6 +60,8 @@ flutter test integration_test/translation_smoke_test.dart -d windows
 flutter devices
 flutter test integration_test/translation_smoke_test.dart -d <Android设备ID>
 ```
+
+集成测试还会在临时目录生成漫画 CBZ，解码并校验归档文件和页序。系统保存对话框需要手动选择目的地。
 
 覆盖系统密钥存储、设置保存与连接验证、读取现有图片、整图/框选、缩放映射、跨图片共用工具栏、未浏览图片的批量翻译、取消与错误隔离、连续拖动缩放、评论预览布局和双语文本。测试结束后恢复原翻译设置。建议用独立测试安装运行，避免与正在阅读的实例并行访问应用数据。
 
