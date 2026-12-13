@@ -50,6 +50,16 @@ add_subdirectory("runner")
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
 include(flutter/generated_plugins.cmake)
+# Locked WinRT plugins still require /await. Scope the VS 2026 compatibility
+# definition to these targets instead of disabling warnings for the runner.
+if(MSVC)
+  foreach(plugin local_auth_windows_plugin permission_handler_windows_plugin)
+    if(TARGET ${plugin})
+      target_compile_definitions(${plugin} PRIVATE _SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)
+    endif()
+  endforeach()
+endif()
+
 
 
 # === Installation ===
