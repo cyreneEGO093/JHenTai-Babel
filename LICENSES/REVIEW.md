@@ -1,9 +1,9 @@
-# Distribution review — 8.0.16-bilingual.6-ocr.1+340
+# Distribution review — 8.0.18-babel.1+341
 
 The combined derivative is released under **GPL-3.0-only**. This review covers
-the locked source and Android arm64 experimental release, not future updates.
-No new Windows binary is distributed for this experiment. The 274 Dart dependency
-records are unchanged. Android adds ONNX Runtime 1.30.0 (MIT) and OpenCV 4.12.0
+the locked source and the Android arm64 and Windows x64 preview packages.
+Relative to the previous Android OCR preview, the 274 Dart dependency
+records are unchanged. Android includes ONNX Runtime 1.30.0 (MIT) and OpenCV 4.12.0
 (Apache-2.0); pinned licenses and upstream third-party notices are in `local-ocr/`
 and included in the app. PP-OCRv6 small models are separately downloaded on user
 request, with the RapidAI/RapidOCR v3.9.2 model card declaring Apache-2.0.

@@ -44,7 +44,7 @@ class _SettingAboutPageState extends State<SettingAboutPage> {
           const ListTile(
               title: Text('非官方衍生版 · GPL-3.0-only'),
               subtitle: Text(
-                  '个人自用实验项目。本衍生版的开发与改动完全由 GPT-6 Astra 通过 vibe coding 完成；上游和第三方代码保留原作者署名。不对可靠性、翻译准确性或后续维护作任何保证。')),
+                  '个人自用实验项目。本衍生版通过 vibe coding 开发。上游和第三方代码保留原作者署名。不对可靠性、翻译准确性或后续维护作任何保证。')),
           ListTile(
               title: const Text('开源许可'),
               onTap: () => showLicensePage(

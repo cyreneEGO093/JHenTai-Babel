@@ -217,6 +217,49 @@ void main() {
     expect(result.map((b) => b.bounds), lines.map((b) => b.bounds));
     client.dispose();
   });
+  test('optional dialogue keeps grounded names across text-only OCR batches',
+      () async {
+    final prompts = <String>[];
+    final dio = Dio()
+      ..httpClientAdapter = OcrTransport((options) async {
+        final body = options.data as Map;
+        final messages = body['messages'] as List;
+        prompts.add(messages.first['content'] as String);
+        expect(jsonEncode(body), isNot(contains('image_url')));
+        final items = jsonDecode(messages.last['content']) as List;
+        for (final item in items) {
+          expect((item as Map).keys.toSet(), {'id', 'text'});
+        }
+        return reply([
+          for (final item in items)
+            {
+              'id': item['id'],
+              'translated': '你好，樱木',
+              'terms': {'桜木': '樱木', '不存在': '樱木', '桜木さん': '错误'}
+            }
+        ]);
+      });
+    final client = TranslationClient(dio: dio);
+    const line = OcrLine('桜木さん', .9, ui.Rect.fromLTWH(.1, .1, .2, .2));
+    const config = TranslationSettings(
+        apiKey: 'placeholder', imageBackend: 'localOcr', useContext: true);
+    final result = await client.ocrText(
+        List.filled(5, line), config.forDialogue('{"names":{"佐藤":"Sato"}}'));
+    expect(prompts, hasLength(2));
+    expect(prompts.first, contains('Sato'));
+    expect(prompts.first, isNot(contains('precedingLines')));
+    expect(prompts.last, contains('precedingLines'));
+    expect(prompts.last, contains('樱木'));
+    expect(prompts.last, isNot(contains('不存在')));
+    expect(result.last.terms, {'桜木': '樱木'});
+    await client.ocrText(
+        [line],
+        const TranslationSettings(
+            apiKey: 'placeholder', imageBackend: 'localOcr'));
+    expect(prompts.last, isNot(contains('priorDialogue')));
+    expect(prompts.last, isNot(contains('樱木')));
+    client.dispose();
+  });
   test('cancelled OCR translation never sends request', () async {
     var sent = false;
     final client = TranslationClient(
