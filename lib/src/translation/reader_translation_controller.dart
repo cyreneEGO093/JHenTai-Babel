@@ -555,10 +555,16 @@ class ReaderTranslationController extends ChangeNotifier {
                     ]
                   : [requestedIndex];
       var cursor = 0;
+      int? progressPage;
+      OcrPageProgress? progress;
       while (cursor < targets.length || _priority.isNotEmpty) {
         final priority = _priority.isNotEmpty;
         final index = priority ? _priority.first : targets[cursor++];
         _priority.remove(index);
+        if (index != progressPage) {
+          progressPage = index;
+          progress = null;
+        }
         _retrying = priority || retryOnly ? index : null;
         final label = _retrying == null ? '正在翻译' : '优先重试';
         if (token.isCancelled || _disposed) {
@@ -640,7 +646,11 @@ class ReaderTranslationController extends ChangeNotifier {
             status =
                 batch ? '$progressLabel · 文本翻译（图片不上传）' : '正在翻译识别出的文字（图片不上传）';
             changed();
-            result = await client.ocrText(lines, active, cancelToken: token);
+            if (all && config.autoRetry) {
+              progress ??= OcrPageProgress();
+            }
+            result = await client.ocrText(lines, active,
+                cancelToken: token, progress: progress);
           } else {
             stage = '图片压缩';
             final prepared = await prepareTranslationImage(pixels, crop: crop);

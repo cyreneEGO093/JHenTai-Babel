@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jhentai/src/translation/local_ocr.dart';
+import 'package:jhentai/src/translation/reader_translation_cache.dart';
 import 'package:jhentai/src/translation/reader_translation_controller.dart';
 import 'package:jhentai/src/translation/translation_client.dart';
 import 'package:jhentai/src/translation/translation_models.dart';
@@ -291,6 +292,59 @@ void main() {
     expect(result.map((b) => b.bounds), lines.map((b) => b.bounds));
     client.dispose();
   });
+  test(
+      'performance and retry settings are bounded and do not invalidate saved translations',
+      () {
+    const initial = TranslationSettings(imageBackend: 'localOcr');
+    final value = TranslationSettings.fromJson({
+      ...initial.toJson(),
+      'ocrThreads': 100,
+      'pretranslatePages': 99,
+      'autoRetry': false
+    });
+    expect(value.ocrThreads, 8);
+    expect(value.pretranslatePages, 20);
+    expect(value.forDialogue('{}').autoRetry, false);
+    expect(translationIdentity(initial), translationIdentity(value));
+    expect(initial.autoRetry, true);
+  });
+
+  for (final changed in [false, true]) {
+    test('retry preserves only validated OCR batches, changed page: $changed',
+        () async {
+      final sent = <int>[];
+      final client = TranslationClient(
+          dio: Dio()
+            ..httpClientAdapter = OcrTransport((options) async {
+              final messages = (options.data as Map)['messages'] as List;
+              final items = jsonDecode(messages[1]['content']) as List;
+              sent.add(items.length);
+              if (sent.length == 2) {
+                return reply([]);
+              }
+              return reply([
+                for (final item in items) {'id': item['id'], 'translated': '已译'}
+              ]);
+            }));
+      addTearDown(client.dispose);
+      const config =
+          TranslationSettings(apiKey: 'placeholder', imageBackend: 'localOcr');
+      final progress = OcrPageProgress();
+      final lines = List.generate(5,
+          (i) => OcrLine('LINE $i', .9, ui.Rect.fromLTWH(.1, .1 * i, .2, .05)));
+      await expectLater(
+          client.ocrText(lines, config, progress: progress),
+          throwsA(isA<TranslationFailure>()
+              .having((e) => e.retryable, 'transient', true)));
+      if (changed) {
+        lines[0] = OcrLine('UPDATED', .9, lines[0].bounds);
+      }
+      final result = await client.ocrText(lines, config, progress: progress);
+      expect(sent, changed ? [4, 1, 4, 1] : [4, 1, 1]);
+      expect(result.map((b) => b.original), lines.map((l) => l.text));
+    });
+  }
+
   test('optional dialogue keeps grounded names across text-only OCR batches',
       () async {
     final prompts = <String>[];

@@ -12,6 +12,24 @@ import 'translation_settings.dart';
 import 'translation_quality.dart';
 import 'local_ocr.dart';
 
+/// Only reused for an immediate retry within one page and settings snapshot.
+/// Never retain image pixels or persist partial translations to the page cache.
+class OcrPageProgress {
+  final _finished = <TranslationBubble>[];
+
+  List<TranslationBubble> _resume(List<OcrLine> lines) {
+    if (_finished.length > lines.length ||
+        _finished.asMap().entries.any((entry) {
+          final line = lines[entry.key];
+          return line.text != entry.value.original ||
+              line.bounds != entry.value.bounds;
+        })) {
+      _finished.clear();
+    }
+    return _finished;
+  }
+}
+
 class TranslationClient {
   final Dio _dio;
   final _queue = _RequestQueue(2);
@@ -128,13 +146,13 @@ class TranslationClient {
   /// Bounded OCR text batches. No pixels or image URLs enter this request.
   Future<List<TranslationBubble>> ocrText(
       List<OcrLine> lines, TranslationSettings settings,
-      {CancelToken? cancelToken}) async {
+      {CancelToken? cancelToken, OcrPageProgress? progress}) async {
     if (lines.length > 60 ||
         lines.any((l) => l.text.trim().isEmpty || l.text.length > 800)) {
       throw const TranslationFailure('OCR 文字过多或无效，请框选较小区域。');
     }
-    final translated = <TranslationBubble>[];
-    var cursor = 0;
+    final translated = progress?._resume(lines) ?? <TranslationBubble>[];
+    var cursor = translated.length;
     while (cursor < lines.length) {
       if (cancelToken?.isCancelled == true) {
         throw cancelToken!.cancelError!;
@@ -216,7 +234,7 @@ class TranslationClient {
         translated.add(byId[i]!);
       }
     }
-    return translated;
+    return progress == null ? translated : List.of(translated);
   }
 
   Future<List<TranslationBubble>> image(

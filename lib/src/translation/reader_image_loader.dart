@@ -21,12 +21,14 @@ Future<ui.Image> loadTranslationFrame(
     info.dispose();
   }, onError: (Object error, StackTrace? stack) {
     if (!result.isCompleted) {
-      result.completeError(const TranslationFailure('图片加载失败，请稍后重试。'));
+      result.completeError(
+          const TranslationFailure('图片加载失败，请稍后重试。', retryable: true));
     }
   });
   final timer = Timer(const Duration(seconds: 90), () {
     if (!result.isCompleted) {
-      result.completeError(const TranslationFailure('图片加载超时，请稍后重试。'));
+      result.completeError(
+          const TranslationFailure('图片加载超时，请稍后重试。', retryable: true));
     }
   });
   token.whenCancel.then((error) {
