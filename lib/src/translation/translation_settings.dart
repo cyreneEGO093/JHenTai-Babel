@@ -114,6 +114,14 @@ class TranslationSettings {
         'toolScale': toolScale,
       };
 
+  TranslationSettings forImages(
+          {required String backend, required String model}) =>
+      TranslationSettings.fromJson({
+        ...toJson(),
+        'imageBackend': backend,
+        if (backend == 'vision') 'visionModel': model,
+      }, apiKey: apiKey, dialogueHints: dialogueHints);
+
   TranslationSettings forDialogue(String reference) =>
       TranslationSettings.fromJson(toJson(),
           apiKey: apiKey, dialogueHints: reference);

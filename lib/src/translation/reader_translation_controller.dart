@@ -20,6 +20,8 @@ import 'local_ocr.dart';
 typedef ReaderImageLoader = Future<ui.Image> Function(
     int index, CancelToken token);
 
+typedef ReaderImageMode = ({String backend, String model});
+
 class ReaderTranslationPage {
   List<TranslationBubble> bubbles = [];
   List<TranslationBubble> original = [];
@@ -41,6 +43,13 @@ class ReaderTranslationController extends ChangeNotifier {
   final TranslationSettings Function() settings;
   final Future<void> Function() ensureSettings;
   final Map<int, ReaderTranslationPage> _pages = {};
+  // The reader may contain a mix of OCR and vision pages. A method switch
+  // changes the active variant without overwriting the other method's edits.
+  final _alternates = <(int, ReaderImageMode), ReaderTranslationPage>{};
+  final _pageModes = <int, ReaderImageMode>{};
+  ReaderImageMode? _readingMode;
+  String? _lastVisionModel;
+  String get suggestedVisionModel => _lastVisionModel ?? settings().visionModel;
   final Map<int, int> _revisions = {};
   final Map<int, ReaderImageSurface> _surfaces = {};
   final bool _listenSettings;
@@ -146,8 +155,104 @@ class ReaderTranslationController extends ChangeNotifier {
     }
   }
 
-  String _pageKey(int index) =>
-      jsonEncode([workId, pageCount, translationIdentity(settings()), index]);
+  ReaderImageMode get _defaultMode {
+    final config = settings();
+    return (
+      backend: config.imageBackend,
+      model: config.imageBackend == 'vision'
+          ? config.visionModel
+          : config.textModel
+    );
+  }
+
+  ReaderImageMode modeFor(int index) =>
+      _pageModes[index] ?? _readingMode ?? _defaultMode;
+
+  bool get hasPageMode => _pageModes.containsKey(activeIndex);
+  bool get hasReadingMode => _readingMode != null;
+
+  // Include exceptions on other pages in the notice, even when the visible
+  // page uses OCR. Only count routes, without loading pages or touching disk.
+  int visionPages(int start, int count) {
+    final vision = (_readingMode ?? _defaultMode).backend == 'vision';
+    var result = vision ? count : 0;
+    for (final entry in _pageModes.entries) {
+      if (entry.key >= start &&
+          entry.key < start + count &&
+          (entry.value.backend == 'vision') != vision) {
+        result += vision ? -1 : 1;
+      }
+    }
+    return result;
+  }
+
+  TranslationSettings _configFor(int index) {
+    final mode = modeFor(index);
+    return mode == _defaultMode
+        ? settings()
+        : settings().forImages(backend: mode.backend, model: mode.model);
+  }
+
+  void switchImageMode(ReaderImageMode mode, {required bool wholeReading}) {
+    if (_disposed ||
+        busy ||
+        (mode.backend != 'localOcr' && mode.backend != 'vision')) {
+      return;
+    }
+    if (mode.backend == 'vision' &&
+        (mode.model.trim().isEmpty || mode.model.length > 200)) {
+      status = '请先选择支持图片输入的模型。';
+      changed();
+      return;
+    }
+    if (mode.backend == 'vision') {
+      _lastVisionModel = mode.model;
+    }
+    _flushEdits();
+    final indices = <int>{
+      activeIndex,
+      if (wholeReading) ..._pages.keys,
+      if (wholeReading) ..._restored,
+      if (wholeReading) ..._surfaces.keys,
+      if (wholeReading) ..._alternates.keys.map((entry) => entry.$1)
+    };
+    final old = {for (final index in indices) index: modeFor(index)};
+    if (wholeReading) {
+      _readingMode = mode == _defaultMode ? null : mode;
+      _pageModes.clear();
+    } else if (mode == (_readingMode ?? _defaultMode)) {
+      _pageModes.remove(activeIndex);
+    } else {
+      _pageModes[activeIndex] = mode;
+    }
+    for (final index in indices) {
+      final previous = old[index]!;
+      if (previous == mode) {
+        continue;
+      }
+      _revisions[index] = (_revisions[index] ?? 0) + 1;
+      final page = _pages.remove(index);
+      if (page != null && (page.translated || page.original.isNotEmpty)) {
+        _alternates[(index, previous)] = page;
+      }
+      _restored.remove(index);
+      final saved = _alternates.remove((index, mode));
+      if (saved != null) {
+        _pages[index] = saved;
+        _restored.add(index);
+      } else if (index == activeIndex || _surfaces.containsKey(index)) {
+        unawaited(restore(index));
+      }
+    }
+    editing = selecting = false;
+    selectedBubble = null;
+    lastRecovery = null;
+    status = null;
+    changed();
+  }
+
+  String _pageKey(int index) => jsonEncode(
+      [workId, pageCount, translationIdentity(_configFor(index)), index]);
   bool get _saving => workId.isNotEmpty && settings().savePages;
   final _restored = <int>{};
   final _pending = <int, Timer>{};
@@ -168,6 +273,7 @@ class ReaderTranslationController extends ChangeNotifier {
     _pending.clear();
     _restored.clear();
     _pages.clear();
+    _alternates.clear();
     _errors.clear();
     _priority.clear();
     _failedThisRun.clear();
@@ -300,6 +406,9 @@ class ReaderTranslationController extends ChangeNotifier {
     _wasSaving = _saving;
     _fingerprint = next;
     if (configChanged) {
+      _pageModes.clear();
+      _readingMode = null;
+      _lastVisionModel = null;
       _cleared();
     } else if (storageChanged) {
       // A storage preference is not a translation change. Keep the current
@@ -521,8 +630,8 @@ class ReaderTranslationController extends ChangeNotifier {
       if (_disposed || _cancelRequested) {
         return;
       }
-      final config = settings();
-      bool validated = false;
+      final preferences = settings();
+      final validated = <ReaderImageMode>{};
       final batch = all || ahead > 0 || retryOnly;
       _wholeBook = all;
       _failedThisRun.clear();
@@ -548,8 +657,8 @@ class ReaderTranslationController extends ChangeNotifier {
                                   pageCount,
                                   requestedIndex +
                                       1 +
-                                      math.min(
-                                          ahead, config.pretranslatePages));
+                                      math.min(ahead,
+                                          preferences.pretranslatePages));
                           i++)
                         i
                     ]
@@ -591,14 +700,16 @@ class ReaderTranslationController extends ChangeNotifier {
           completed++;
           continue;
         }
-        if (!validated) {
+        final mode = modeFor(index);
+        final config = _configFor(index);
+        if (!validated.contains(mode)) {
           config.validate(requireKey: true);
           if (config.imageBackend == 'localOcr' &&
               (!localOcr.supported ||
                   (await localOcr.status())['ready'] != true)) {
             throw const TranslationFailure('请在翻译设置中先下载本地 OCR 模型。');
           }
-          validated = true;
+          validated.add(mode);
         }
         final active = await _dialogue(index, config);
         if (token.isCancelled || _disposed) {
@@ -773,6 +884,7 @@ class ReaderTranslationController extends ChangeNotifier {
     }
     _surfaces.clear();
     _pages.clear();
+    _alternates.clear();
     super.dispose();
   }
 }

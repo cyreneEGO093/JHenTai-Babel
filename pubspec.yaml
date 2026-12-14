@@ -2,7 +2,7 @@ name: jhentai
 description: JHenTai-Babel, an unofficial JHenTai derivative with Bilingual Lite translation
 
 publish_to: 'none'
-version: 1.0.0+346
+version: 1.0.1+347
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -102,6 +102,7 @@ dependencies:
       url: https://github.com/jiangtian616/system_network_proxy
       path: system_network_proxy_linux
       ref: 46f89c8
+  win32_registry: 1.1.5
   http_proxy:
     git: https://github.com/jiangtian616/http_proxy
   flutter_socks_proxy:

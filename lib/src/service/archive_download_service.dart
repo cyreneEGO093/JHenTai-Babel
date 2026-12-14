@@ -92,7 +92,7 @@ class ArchiveDownloadService extends GetxController with GridBasePageServiceMixi
     _completer.complete(true);
 
     isolateCountListener = ever(downloadSetting.archiveDownloadIsolateCount, (_) => _onIsolateCountChange());
-    proxyConfigListener = everAll([networkSetting.proxyAddress, networkSetting.proxyUsername, networkSetting.proxyPassword], (_) => _onProxyConfigChange());
+    proxyConfigListener = everAll([networkSetting.proxyType, networkSetting.proxyAddress, networkSetting.proxyUsername, networkSetting.proxyPassword], (_) => _onProxyConfigChange());
     timeoutListener = everAll([networkSetting.connectTimeout, networkSetting.receiveTimeout], (_) => _onTimeoutChange());
 
     if (downloadSetting.restoreTasksAutomatically.isTrue) {
@@ -679,7 +679,7 @@ class ArchiveDownloadService extends GetxController with GridBasePageServiceMixi
       savePath: computePackingFileDownloadPath(archive),
       isolateCount: downloadSetting.archiveDownloadIsolateCount.value,
       deleteWhenUrlMismatch: false,
-      proxyConfig: ehRequest.currentProxyConfig(),
+      proxyConfig: ehRequest.currentProxyConfig(Uri.parse(url)),
       headConnectionTimeout: Duration(milliseconds: networkSetting.connectTimeout.value),
       headReceiveTimeout: Duration(milliseconds: networkSetting.receiveTimeout.value),
       onLog: (OutputEvent event) {},
@@ -779,7 +779,8 @@ class ArchiveDownloadService extends GetxController with GridBasePageServiceMixi
   void _onProxyConfigChange() {
     for (ArchiveDownloadInfo archiveDownloadInfo in archiveDownloadInfos.values) {
       if (archiveDownloadInfo.archiveStatus.code <= ArchiveStatus.downloading.code && archiveDownloadInfo.downloadTask != null) {
-        archiveDownloadInfo.downloadTask!.setProxy(ehRequest.currentProxyConfig());
+        final task = archiveDownloadInfo.downloadTask!;
+        task.setProxy(ehRequest.currentProxyConfig(Uri.parse(task.url)));
       }
     }
   }
@@ -1091,6 +1092,8 @@ class ArchiveDownloadService extends GetxController with GridBasePageServiceMixi
       }
 
       try {
+        // Re-read the route when starting or resuming an existing task.
+        task.setProxy(ehRequest.currentProxyConfig(Uri.parse(task.url)));
         await task.start();
 
         archiveDownloadInfo.downloadCompleter = Completer();

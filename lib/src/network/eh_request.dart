@@ -42,7 +42,7 @@ class EHRequest with JHLifeCircleBeanErrorCatch implements JHLifeCircleBean {
   late final EHCookieManager _cookieManager;
   late final EHCacheManager _cacheManager;
   late final EHIpProvider _ehIpProvider;
-  late final String systemProxyAddress;
+  SystemProxyResolver _systemProxy = (_) => null;
 
   List<Cookie> get cookies => List.unmodifiable(_cookieManager.cookies);
 
@@ -58,8 +58,7 @@ class EHRequest with JHLifeCircleBeanErrorCatch implements JHLifeCircleBean {
       receiveTimeout: Duration(milliseconds: networkSetting.receiveTimeout.value),
     ));
 
-    systemProxyAddress = await getSystemProxyAddress();
-    await _initProxy();
+    await initProxy();
 
     await _initCookieManager();
 
@@ -86,12 +85,13 @@ class EHRequest with JHLifeCircleBeanErrorCatch implements JHLifeCircleBean {
   @override
   Future<void> doAfterBeanReady() async {}
 
-  Future<void> _initProxy() async {
+  Future<void> initProxy({SystemProxyResolver? resolveSystem}) async {
+    _systemProxy = resolveSystem ?? await createSystemProxyResolver();
     SocksProxy.initProxy(
       onCreate: (client) => client.badCertificateCallback = (_, String host, __) {
         return networkSetting.allIPs.contains(host);
       },
-      findProxy: await findProxySettingFunc(() => systemProxyAddress),
+      findProxy: findProxy,
     );
   }
 
@@ -230,16 +230,13 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
     return _cacheManager.removeAllCache();
   }
 
-  ProxyConfig? currentProxyConfig() {
+  // Both ordinary clients and archive downloads use the same per-URL route.
+  String findProxy(Uri target) => ProxyConfig.toFindProxy(currentProxyConfig(target))(target);
+
+  ProxyConfig? currentProxyConfig(Uri target) {
     switch (networkSetting.proxyType.value) {
       case JProxyType.system:
-        if (systemProxyAddress.trim().isEmpty) {
-          return null;
-        }
-        return ProxyConfig(
-          type: ProxyType.http,
-          address: systemProxyAddress,
-        );
+        return _systemProxy(target);
       case JProxyType.http:
         return ProxyConfig(
           type: ProxyType.http,

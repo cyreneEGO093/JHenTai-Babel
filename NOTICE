@@ -35,6 +35,9 @@ Babel 1.0.0 (2026-12-14) extends local OCR to Windows x64 using ONNX Runtime
 1.30.0 (MIT, see ocr/LICENSE and ocr/ThirdPartyNotices.txt) and adds
 thread controls, configurable lookahead and prioritized page retries.
 
+Babel 1.0.1 (2026-12-14) adds per-page and session image translation modes,
+preserves model-specific results and reads Windows proxy rules by destination.
+
 Derivative changes (2026-10-07 to 2026-10-26), Bilingual Lite contributors:
 - Optional Android local OCR using ONNX Runtime 1.30.0, OpenCV 4.12.0,
   and on-demand PP-OCRv6 small models from RapidAI/RapidOCR v3.9.2.

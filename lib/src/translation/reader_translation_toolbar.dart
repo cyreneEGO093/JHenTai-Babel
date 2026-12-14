@@ -2,6 +2,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'reader_translation_controller.dart';
+import 'reader_translation_mode.dart';
 import 'translation_pointer_area.dart';
 import 'translation_settings_page.dart';
 
@@ -98,7 +99,10 @@ class _ReaderTranslationToolbarState extends State<ReaderTranslationToolbar> {
               foregroundColor: Colors.white,
               disabledForegroundColor: Colors.white38,
               minimumSize: const Size(44, 44),
-              textStyle: TextStyle(fontSize: 13 * c.settings().toolScale)),
+              textStyle: TextStyle(
+                  fontFamily:
+                      Theme.of(context).textTheme.bodyMedium?.fontFamily,
+                  fontSize: 13 * c.settings().toolScale)),
           child: Text(label));
 
   Widget _editHandle(String label, bool resize) => TranslationPointerArea(
@@ -135,6 +139,11 @@ class _ReaderTranslationToolbarState extends State<ReaderTranslationToolbar> {
     }
   }
 
+  String _visionNotice(int start, int count) {
+    final pages = c.visionPages(start, count);
+    return pages == 0 ? '' : '其中 $pages 张使用视觉模型，翻译时会发送压缩图片。';
+  }
+
   Future<void> _translateAhead() async {
     final count = math.min(
         c.settings().pretranslatePages, c.pageCount - c.activeIndex - 1);
@@ -143,8 +152,8 @@ class _ReaderTranslationToolbarState extends State<ReaderTranslationToolbar> {
         context: context,
         builder: (ctx) => AlertDialog(
                 title: Text('预翻译后 $count 张？'),
-                content: const Text(
-                    '将按顺序读取未浏览的图片并调用当前翻译服务，可能产生费用。会跳过已经翻译的图片，可随时停止。'),
+                content: Text(
+                    '将按顺序读取图片并调用翻译服务，可能产生费用。${_visionNotice(index + 1, count)}会跳过已译图片，可随时停止。'),
                 actions: [
                   TextButton(
                       onPressed: () => Navigator.pop(ctx, false),
@@ -272,7 +281,12 @@ class _ReaderTranslationToolbarState extends State<ReaderTranslationToolbar> {
                           data: const IconThemeData(color: Colors.white),
                           child: DefaultTextStyle(
                               style: TextStyle(
-                                  color: Colors.white, fontSize: 13 * scale),
+                                  fontFamily: Theme.of(context)
+                                      .textTheme
+                                      .bodyMedium
+                                      ?.fontFamily,
+                                  color: Colors.white,
+                                  fontSize: 13 * scale),
                               child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -329,6 +343,8 @@ class _ReaderTranslationToolbarState extends State<ReaderTranslationToolbar> {
                                                               icon: const Icon(Icons
                                                                   .chevron_right)),
                                                         ]),
+                                                        ReaderTranslationMode(
+                                                            controller: c),
                                                         Wrap(children: [
                                                           _button(
                                                               '整图',
@@ -478,12 +494,13 @@ class _ReaderTranslationToolbarState extends State<ReaderTranslationToolbar> {
                                                           Text(c.status!,
                                                               key: const Key(
                                                                   'image-translation-status')),
-                                                        const Padding(
+                                                        Padding(
                                                             padding:
-                                                                EdgeInsets.only(
+                                                                const EdgeInsets
+                                                                    .only(
                                                                     top: 6),
                                                             child: Text(
-                                                                '整页翻译将处理本作品全部图片（含未浏览图片），会产生 API 用量。')),
+                                                                '整页翻译将处理本作品全部图片（含未浏览图片），会产生 API 用量。${_visionNotice(0, c.pageCount)}')),
                                                       ])))),
                                   ]))))))
         ]);

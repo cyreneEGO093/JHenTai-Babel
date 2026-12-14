@@ -51,7 +51,7 @@ class _SettingAboutPageState extends State<SettingAboutPage> {
           ListTile(
               title: const Text('JHenTai-Babel 版本'),
               subtitle: Text(version.isEmpty
-                  ? '1.0.0'
+                  ? '…'
                   : version + (buildNumber.isEmpty ? '' : '+$buildNumber'))),
           const ListTile(
               title: Text('基于 JHenTai 上游版本'),
