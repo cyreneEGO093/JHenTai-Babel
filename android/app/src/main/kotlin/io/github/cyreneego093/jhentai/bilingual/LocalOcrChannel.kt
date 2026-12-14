@@ -155,7 +155,6 @@ class LocalOcrChannel(context: Context, messenger: BinaryMessenger) {
                             ?: throw IllegalArgumentException("OCR 模型缺少字典。")
                         val chars = listOf("") + rawChars.split("\n") + listOf(" ")
                         val boxes = detect(env, detector, bgr)
-                        require(boxes.size <= 100) { "文字行过多，请框选较小区域。" }
                         return boxes.mapNotNull { box ->
                             checkCancelled()
                             val crop = extract(bgr, box)
@@ -193,6 +192,7 @@ class LocalOcrChannel(context: Context, messenger: BinaryMessenger) {
         val h = max(32, (image.rows() * scale / 32).roundToInt() * 32)
         val resized = Mat(); val probability = Mat(); val binary = Mat(); val hierarchy = Mat()
         val contours = ArrayList<MatOfPoint>()
+        val mask = Mat()
         try {
             Imgproc.resize(image, resized, Size(w.toDouble(), h.toDouble()))
             tensor(env, resized).use { input ->
@@ -207,16 +207,35 @@ class LocalOcrChannel(context: Context, messenger: BinaryMessenger) {
                     Imgproc.threshold(probability, binary, .3, 255.0, Imgproc.THRESH_BINARY)
                     binary.convertTo(binary, CvType.CV_8UC1)
                     Imgproc.findContours(binary, contours, hierarchy, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)
-                    require(contours.size <= 1000) { "页面纹理过于复杂，请框选文字。" }
+                    // Halftone screens can create thousands of isolated specks.
+                    // Limit the work on scored text regions, not raw contours.
+                    mask.create(mh, mw, CvType.CV_8UC1)
+                    var accepted = 0
+                    var scoredPixels = 0L
                     return contours.mapNotNull { contour ->
                         checkCancelled()
+                        if (contour.rows() < 3) return@mapNotNull null
+                        val bounds = Imgproc.boundingRect(contour)
+                        if (min(bounds.width, bounds.height) < 3) return@mapNotNull null
                         val outline = MatOfPoint2f(*contour.toArray())
-                        val mask = Mat.zeros(mh, mw, CvType.CV_8UC1)
                         try {
                             val rect = Imgproc.minAreaRect(outline)
                             if (min(rect.size.width, rect.size.height) < 2) return@mapNotNull null
-                            Imgproc.drawContours(mask, listOf(contour), 0, Scalar(255.0), -1)
-                            if (Core.mean(probability, mask).`val`[0] < .6) return@mapNotNull null
+                            scoredPixels += bounds.width.toLong() * bounds.height
+                            require(scoredPixels <= 8L * mh * mw) { "页面纹理过于复杂，请框选文字。" }
+                            val region = probability.submat(bounds)
+                            val selection = mask.submat(bounds)
+                            val confidence = try {
+                                selection.setTo(Scalar(0.0))
+                                Imgproc.drawContours(mask, listOf(contour), 0, Scalar(255.0), -1)
+                                Core.mean(region, selection).`val`[0]
+                            } finally {
+                                selection.release()
+                                region.release()
+                            }
+                            if (confidence < .6) return@mapNotNull null
+                            accepted++
+                            require(accepted <= 100) { "文字行过多，请框选较小区域。" }
                             // Rectangle expansion, not upstream polygon-unclip or bubble detection.
                             val pad = rect.size.area() * 1.5 / (2 * (rect.size.width + rect.size.height))
                             rect.size.width += pad * 2; rect.size.height += pad * 2
@@ -227,13 +246,13 @@ class LocalOcrChannel(context: Context, messenger: BinaryMessenger) {
                                 it.y = (it.y / mh * image.rows()).coerceIn(0.0, image.rows() - 1.0)
                             }
                             ordered
-                        } finally { outline.release(); mask.release() }
+                        } finally { outline.release() }
                     }
                 }
             }
         } finally {
             contours.forEach { it.release() }
-            resized.release(); probability.release(); binary.release(); hierarchy.release()
+            resized.release(); probability.release(); binary.release(); hierarchy.release(); mask.release()
         }
     }
     private fun order(points: Array<Point>): Array<Point> {
