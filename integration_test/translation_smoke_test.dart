@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Offline native test: synthetic fixture and a loopback OpenAI-compatible API.
+// Synthetic fixture and a loopback OpenAI-compatible API. Windows CI also
+// exercises the pinned model download and local OCR on a fresh runner.
+import 'local_ocr_test.dart' as native_ocr;
 import 'dart:convert';
 import 'package:archive/archive.dart';
 import 'dart:io';
@@ -43,6 +45,9 @@ Future<void> waitFor(WidgetTester tester, Finder finder) async {
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isWindows && Platform.environment['GITHUB_ACTIONS'] == 'true') {
+    group('Windows OCR', native_ocr.main);
+  }
   testWidgets(
       'native BYOK, cached reader image, whole/crop overlay, editing and text',
       (tester) async {

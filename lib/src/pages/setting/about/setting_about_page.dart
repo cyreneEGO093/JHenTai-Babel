@@ -1,6 +1,5 @@
 // Modified for Bilingual Lite (2026-10-07); see NOTICE. Original JHenTai portions: Apache-2.0.
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:jhentai/src/extension/widget_extension.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher_string.dart';
@@ -50,10 +49,13 @@ class _SettingAboutPageState extends State<SettingAboutPage> {
               onTap: () => showLicensePage(
                   context: context, applicationName: 'JHenTai-Babel')),
           ListTile(
-              title: Text('version'.tr),
+              title: const Text('JHenTai-Babel 版本'),
               subtitle: Text(version.isEmpty
                   ? '1.0.0'
                   : version + (buildNumber.isEmpty ? '' : '+$buildNumber'))),
+          const ListTile(
+              title: Text('基于 JHenTai 上游版本'),
+              subtitle: Text('8.0.18')),
           ListTile(
               title: const Text('JHenTai 上游作者'),
               subtitle: SelectableText(author)),

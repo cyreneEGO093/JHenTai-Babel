@@ -13,6 +13,9 @@ String translationIdentity(TranslationSettings settings) => sha256
       ..remove('fontSize')
       ..remove('opacity')
       ..remove('toolScale')
+      ..remove('ocrThreads')
+      ..remove('pretranslatePages')
+      ..remove('autoRetry')
       ..remove('savePages'))))
     .toString();
 

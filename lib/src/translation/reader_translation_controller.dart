@@ -53,7 +53,59 @@ class ReaderTranslationController extends ChangeNotifier {
   bool exporting = false;
   bool savingFile = false;
   int completed = 0;
-  int failed = 0;
+  final _failedThisRun = <int>{};
+  int get failed => _failedThisRun.length;
+  final _errors = <int, String>{};
+  final _priority = <int>{};
+  int? _retrying;
+  bool _wholeBook = false;
+  String? lastRecovery;
+  int get failureCount => _errors.length;
+  String? get failureSummary {
+    if (_errors.isEmpty) {
+      return null;
+    }
+    final pages = _errors.keys.take(5).map((i) => i + 1).join('、');
+    final last = _errors.keys.last;
+    return '失败页 $pages${failureCount > 5 ? '…' : ''} · 第 ${last + 1} 张${_errors[last]}';
+  }
+
+  bool get canRetry =>
+      !_disposed &&
+      (!busy || (_wholeBook && !_cancelRequested)) &&
+      _errors.keys.any((i) => i != _retrying && !_priority.contains(i));
+
+  Future<void> retryFailed() async {
+    if (!canRetry) {
+      return;
+    }
+    if (!busy) {
+      await translate(retryOnly: true);
+      return;
+    }
+    _priority.addAll(_errors.keys.where((i) => i != _retrying));
+    changed();
+  }
+
+  void _forgetError(int index, {bool recovered = false}) {
+    final reason = _errors.remove(index);
+    _failedThisRun.remove(index);
+    _priority.remove(index);
+    if (recovered && reason != null) {
+      lastRecovery = '已补译第 ${index + 1} 张（原失败阶段为$reason）';
+    }
+  }
+
+  bool _canAutoRetry(Object error, String stage) {
+    if (error is TranslationFailure) {
+      final code = error.status;
+      return code == 408 ||
+          (code != null && code >= 500 && code < 600) ||
+          (code == null && error.retryable);
+    }
+    return error is TimeoutException || stage == '图片加载';
+  }
+
   int skipped = 0;
   String? status;
   CancelToken? _token;
@@ -116,6 +168,10 @@ class ReaderTranslationController extends ChangeNotifier {
     _pending.clear();
     _restored.clear();
     _pages.clear();
+    _errors.clear();
+    _priority.clear();
+    _failedThisRun.clear();
+    lastRecovery = null;
     selectedBubble = null;
     cacheWarning = null;
     if (_token != null) {
@@ -337,6 +393,7 @@ class ReaderTranslationController extends ChangeNotifier {
   void discardCurrent() {
     _revisions[activeIndex] = (_revisions[activeIndex] ?? 0) + 1;
     _pages.remove(activeIndex);
+    _forgetError(activeIndex);
     unawaited(_persist(activeIndex, remove: true));
     selectedBubble = null;
     editing = false;
@@ -442,7 +499,11 @@ class ReaderTranslationController extends ChangeNotifier {
     changed();
   }
 
-  Future<void> translate({Rect? crop, bool all = false, int ahead = 0}) async {
+  Future<void> translate(
+      {Rect? crop,
+      bool all = false,
+      int ahead = 0,
+      bool retryOnly = false}) async {
     if (busy || _disposed) {
       return;
     }
@@ -462,27 +523,44 @@ class ReaderTranslationController extends ChangeNotifier {
       }
       final config = settings();
       bool validated = false;
-      final batch = all || ahead > 0;
+      final batch = all || ahead > 0 || retryOnly;
+      _wholeBook = all;
+      _failedThisRun.clear();
+      if (all) {
+        _errors.clear();
+        lastRecovery = null;
+      }
       token = CancelToken();
       _token = token;
       batching = batch;
       selecting = false;
       completed = 0;
-      failed = 0;
       skipped = 0;
-      final targets = all
-          ? List.generate(pageCount, (i) => i)
-          : ahead > 0
-              ? [
-                  for (int i = requestedIndex + 1;
-                      i <
-                          math.min(pageCount,
-                              requestedIndex + 1 + math.min(ahead, 3));
-                      i++)
-                    i
-                ]
-              : [requestedIndex];
-      for (final index in targets) {
+      final targets = retryOnly
+          ? (_errors.keys.toList()..sort())
+          : all
+              ? List.generate(pageCount, (i) => i)
+              : ahead > 0
+                  ? [
+                      for (int i = requestedIndex + 1;
+                          i <
+                              math.min(
+                                  pageCount,
+                                  requestedIndex +
+                                      1 +
+                                      math.min(
+                                          ahead, config.pretranslatePages));
+                          i++)
+                        i
+                    ]
+                  : [requestedIndex];
+      var cursor = 0;
+      while (cursor < targets.length || _priority.isNotEmpty) {
+        final priority = _priority.isNotEmpty;
+        final index = priority ? _priority.first : targets[cursor++];
+        _priority.remove(index);
+        _retrying = priority || retryOnly ? index : null;
+        final label = _retrying == null ? '正在翻译' : '优先重试';
         if (token.isCancelled || _disposed) {
           break;
         }
@@ -503,6 +581,7 @@ class ReaderTranslationController extends ChangeNotifier {
             page(index).visible = true;
             status = '已复用译文。清空后可重新翻译。';
           }
+          _forgetError(index, recovered: true);
           completed++;
           continue;
         }
@@ -511,7 +590,7 @@ class ReaderTranslationController extends ChangeNotifier {
           if (config.imageBackend == 'localOcr' &&
               (!localOcr.supported ||
                   (await localOcr.status())['ready'] != true)) {
-            throw const TranslationFailure('请在 Android 翻译设置中先下载本地 OCR 模型。');
+            throw const TranslationFailure('请在翻译设置中先下载本地 OCR 模型。');
           }
           validated = true;
         }
@@ -523,7 +602,9 @@ class ReaderTranslationController extends ChangeNotifier {
           skipped++;
           continue;
         }
-        status = '正在翻译第 ' + (index + 1).toString() + ' / $pageCount 张';
+        final progressLabel = '$label第 ${index + 1} / $pageCount 张';
+        status = progressLabel;
+        var stage = '图片加载';
         changed();
         ui.Image? pixels;
         try {
@@ -538,10 +619,11 @@ class ReaderTranslationController extends ChangeNotifier {
           }
           List<TranslationBubble> result;
           if (config.imageBackend == 'localOcr') {
-            final lines = await localOcr.recognize(pixels, token, crop: crop,
-                progress: (message) {
+            stage = '本地识别';
+            final lines = await localOcr.recognize(pixels, token,
+                crop: crop, threads: config.ocrThreads, progress: (message) {
               if (!token!.isCancelled && !_disposed) {
-                status = message;
+                status = batch ? '$progressLabel · $message' : message;
                 changed();
               }
             });
@@ -554,10 +636,13 @@ class ReaderTranslationController extends ChangeNotifier {
             }
             pixels.dispose();
             pixels = null;
-            status = '正在翻译识别出的文字（图片不上传）';
+            stage = '文本翻译';
+            status =
+                batch ? '$progressLabel · 文本翻译（图片不上传）' : '正在翻译识别出的文字（图片不上传）';
             changed();
             result = await client.ocrText(lines, active, cancelToken: token);
           } else {
+            stage = '图片压缩';
             final prepared = await prepareTranslationImage(pixels, crop: crop);
             pixels.dispose();
             pixels = null;
@@ -568,6 +653,7 @@ class ReaderTranslationController extends ChangeNotifier {
               skipped++;
               continue;
             }
+            stage = '视觉翻译';
             result = await client.image(prepared.dataUrl, active,
                 crop: crop, cancelToken: token);
           }
@@ -597,6 +683,9 @@ class ReaderTranslationController extends ChangeNotifier {
           if (token.isCancelled || _disposed) {
             break;
           }
+          if (crop == null) {
+            _forgetError(index, recovered: true);
+          }
           completed++;
           if (!batch) {
             status = result.isEmpty ? '未识别到文字。' : '图片翻译完成。';
@@ -609,12 +698,23 @@ class ReaderTranslationController extends ChangeNotifier {
             skipped++;
             continue;
           }
-          failed++;
-          status = translationError(error);
+          _failedThisRun.add(index);
+          status =
+              error is TranslationFailure ? error.message : '翻译失败，请检查图片和网络后重试。';
+          if (crop == null) {
+            _errors.remove(index);
+            _errors[index] = '$stage · $status';
+            if (all &&
+                !priority &&
+                config.autoRetry &&
+                _canAutoRetry(error, stage)) {
+              _priority.add(index);
+            }
+          }
           if (!batch ||
               ahead > 0 ||
               (error is TranslationFailure &&
-                  (error.status == 401 || error.status == 402))) {
+                  [401, 402, 403, 404].contains(error.status))) {
             break;
           }
         } finally {
@@ -624,6 +724,12 @@ class ReaderTranslationController extends ChangeNotifier {
       }
       if (ahead > 0 && !token.isCancelled && failed == 0) {
         status = "预翻译完成，共 $completed 张。";
+      }
+      if (retryOnly &&
+          !token.isCancelled &&
+          completed + failed + skipped == targets.length &&
+          failed == 0) {
+        status = '补译完成，共 $completed 张。';
       }
       if (all &&
           !token.isCancelled &&
@@ -638,6 +744,9 @@ class ReaderTranslationController extends ChangeNotifier {
     } finally {
       busy = false;
       batching = false;
+      _wholeBook = false;
+      _retrying = null;
+      _priority.clear();
       _token = null;
       changed();
     }

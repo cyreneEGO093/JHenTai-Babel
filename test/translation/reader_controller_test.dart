@@ -32,6 +32,100 @@ class FakeVision extends TranslationClient {
 }
 
 void main() {
+  for (final mode in [
+    'manual',
+    'automatic',
+    'persistent',
+    'cancel',
+    'refusal',
+    'ahead'
+  ]) {
+    testWidgets('whole book retry order, unique counts and limits: $mode',
+        (tester) async {
+      await tester.runAsync(() async {
+        final recorder = ui.PictureRecorder();
+        Canvas(recorder);
+        final picture = recorder.endRecording();
+        final image = await picture.toImage(30, 40);
+        picture.dispose();
+        final api = FakeVision();
+        final seen = <int>[];
+        late ReaderTranslationController c;
+        c = ReaderTranslationController(
+            pageCount: 6,
+            loadImage: (i, _) async {
+              seen.add(i);
+              if (i == 1 &&
+                  mode != 'ahead' &&
+                  (seen.where((p) => p == 1).length == 1 ||
+                      (mode == 'persistent' && seen.length <= 3))) {
+                if (mode == 'refusal') {
+                  throw const TranslationFailure('模型未接受本次内容。');
+                }
+                throw const TranslationFailure('timeout', status: 503);
+              }
+              if (i == 2 && ['manual', 'cancel'].contains(mode)) {
+                expect(c.canRetry, true);
+                expect(c.failureSummary, contains('第 2 张'));
+                await c.retryFailed();
+                expect(c.canRetry, false);
+                await c.retryFailed();
+                if (mode == 'cancel') {
+                  c.cancel();
+                }
+              }
+              return image.clone();
+            },
+            client: api,
+            settings: () => TranslationSettings(
+                apiKey: 'offline-placeholder',
+                imageBackend: 'vision',
+                autoRetry: !['manual', 'cancel'].contains(mode),
+                pretranslatePages: 4),
+            ensureSettings: () async {});
+        try {
+          if (mode == 'ahead') {
+            await c.translate(ahead: 50);
+            expect(seen, [1, 2, 3, 4]);
+            return;
+          }
+          await c.translate(all: true);
+          if (mode == 'cancel') {
+            expect(seen, [0, 1, 2]);
+            expect(c.failureCount, 1);
+            expect(c.completed, 1);
+            return;
+          }
+          if (mode == 'refusal') {
+            expect(seen, [0, 1, 2, 3, 4, 5]);
+            expect(c.failed, 1);
+            return;
+          }
+          expect(seen,
+              mode == 'manual' ? [0, 1, 2, 1, 3, 4, 5] : [0, 1, 1, 2, 3, 4, 5]);
+          if (mode == 'persistent') {
+            expect(c.failed, 1);
+            expect(c.completed, 5);
+            expect(c.failureCount, 1);
+            await c.retryFailed();
+            expect(seen, [0, 1, 1, 2, 3, 4, 5, 1]);
+            expect(c.completed, 1);
+          } else {
+            expect(c.completed, 6);
+          }
+          expect(c.failed, 0);
+          expect(c.failureCount, 0);
+          expect(c.lastRecovery, contains('第 2 张'));
+          expect(c.page(1).translated, true);
+        } finally {
+          c.dispose();
+          api.dispose();
+          image.dispose();
+        }
+      });
+    });
+  }
+
   testWidgets(
       'discard removes crops and edited bounds, ignores active result, skips queued page and preserves other pages',
       (tester) async {

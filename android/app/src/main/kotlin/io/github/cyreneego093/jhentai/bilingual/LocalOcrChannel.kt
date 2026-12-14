@@ -51,6 +51,7 @@ class LocalOcrChannel(context: Context, messenger: BinaryMessenger) {
                         "ready" to models.all { File(directory, it.first).length() == it.second }))
                 }
                 "recognize" -> {
+                    val threads = (call.argument<Int>("threads") ?: 4).coerceIn(1, 8)
                     val bytes = call.argument<ByteArray>("bytes")
                     val id = call.argument<String>("id")
                     if (bytes == null || bytes.size > 16 * 1024 * 1024 || id == null) {
@@ -64,7 +65,7 @@ class LocalOcrChannel(context: Context, messenger: BinaryMessenger) {
                             var regions: List<Map<String, Any>>? = null
                             var failure: String? = null
                             try {
-                                regions = recognize(bytes)
+                                regions = recognize(bytes, threads)
                                 checkCancelled()
                             } catch (e: Exception) {
                                 failure = if (cancelled.get()) "本地 OCR 已取消。" else
@@ -123,7 +124,7 @@ class LocalOcrChannel(context: Context, messenger: BinaryMessenger) {
             require(actual == expected) { "OCR 模型校验失败，请删除模型并重新下载。" }
         }
     }
-    private fun recognize(bytes: ByteArray): List<Map<String, Any>> {
+    private fun recognize(bytes: ByteArray, threads: Int): List<Map<String, Any>> {
         verifyModels()
         checkCancelled()
         check(OpenCVLoader.initLocal())
@@ -142,7 +143,7 @@ class LocalOcrChannel(context: Context, messenger: BinaryMessenger) {
             val env = OrtEnvironment.getEnvironment()
             env.setTelemetry(false)
             OrtSession.SessionOptions().use { options ->
-                options.setIntraOpNumThreads(Runtime.getRuntime().availableProcessors().coerceIn(1, 4))
+                options.setIntraOpNumThreads(Runtime.getRuntime().availableProcessors().coerceIn(1, threads))
                 options.setInterOpNumThreads(1)
                 synchronized(lock) {
                     runOptions = OrtSession.RunOptions()
@@ -255,8 +256,8 @@ class LocalOcrChannel(context: Context, messenger: BinaryMessenger) {
         finally { source.release(); target.release(); transform.release() }
     }
     private fun read(env: OrtEnvironment, session: OrtSession, crop: Mat, chars: List<String>): Pair<String, Double> {
-        val width = ceil(48.0 * crop.cols() / crop.rows()).toInt()
-        require(width <= 1536) { "文字行太长，请框选较小区域。" }
+        // Bound unusually long strips without rejecting the entire page.
+        val width = ceil(48.0 * crop.cols() / crop.rows()).toInt().coerceIn(1, 1536)
         val resized = Mat(); val padded = Mat()
         try {
             Imgproc.resize(crop, resized, Size(max(1,width).toDouble(),48.0))

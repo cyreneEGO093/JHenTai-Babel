@@ -136,7 +136,8 @@ class _ReaderTranslationToolbarState extends State<ReaderTranslationToolbar> {
   }
 
   Future<void> _translateAhead() async {
-    final count = math.min(3, c.pageCount - c.activeIndex - 1);
+    final count = math.min(
+        c.settings().pretranslatePages, c.pageCount - c.activeIndex - 1);
     final index = c.activeIndex;
     final confirmed = await showDialog<bool>(
         context: context,
@@ -364,6 +365,16 @@ class _ReaderTranslationToolbarState extends State<ReaderTranslationToolbar> {
                                                                   : _export,
                                                               key:
                                                                   'export-cbz'),
+                                                          if (c.failureCount >
+                                                              0)
+                                                            _button(
+                                                                c.busy
+                                                                    ? '优先重试 (${c.failureCount})'
+                                                                    : '重试失败 (${c.failureCount})',
+                                                                c.canRetry
+                                                                    ? c.retryFailed
+                                                                    : null,
+                                                                key: 'retry-failed'),
                                                           if (c.busy &&
                                                               !c.savingFile)
                                                             _button(
@@ -452,6 +463,17 @@ class _ReaderTranslationToolbarState extends State<ReaderTranslationToolbar> {
                                                         if (c.cacheWarning !=
                                                             null)
                                                           Text(c.cacheWarning!),
+                                                        if (c.failureSummary !=
+                                                            null)
+                                                          Text(
+                                                              c.failureSummary!,
+                                                              key: const Key(
+                                                                  'failed-pages')),
+                                                        if (c.lastRecovery !=
+                                                            null)
+                                                          Text(c.lastRecovery!,
+                                                              key: const Key(
+                                                                  'recovered-page')),
                                                         if (c.status != null)
                                                           Text(c.status!,
                                                               key: const Key(

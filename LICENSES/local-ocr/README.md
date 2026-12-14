@@ -1,12 +1,15 @@
-# Experimental Android OCR provenance
+# Android and Windows OCR provenance
 
 This optional component is part of the GPL-3.0-only derivative. Original third-party licenses remain applicable. Versions are pinned; no Python interpreter, Qt application, manga-translator-ui code, Comic Text Detector weights or inpainting models are included.
 
 | Component | Version/source | License |
 | --- | --- | --- |
+| ONNX Runtime Windows | `onnxruntime-win-x64-1.30.0.zip`, https://github.com/microsoft/onnxruntime/tree/v1.30.0 | MIT. The Windows package includes the runtime license and ThirdPartyNotices.txt under `ocr/`. |
 | ONNX Runtime Android | `com.microsoft.onnxruntime:onnxruntime-android:1.30.0`, https://github.com/microsoft/onnxruntime/tree/v1.30.0 | MIT; upstream third-party notices preserved |
 | OpenCV Android | `org.opencv:opencv:4.12.0`, https://github.com/opencv/opencv/tree/4.12.0 | Apache-2.0; upstream third-party notices preserved |
 | Model conventions and downloadable models | RapidAI/RapidOCR `v3.9.2`, https://github.com/RapidAI/RapidOCR/tree/v3.9.2 and https://www.modelscope.cn/models/RapidAI/RapidOCR | Apache-2.0 as declared in the preserved model card and RapidOCR license |
+
+The Windows worker implements connected component detection, oriented crops and CTC decoding in C++17. Both platforms use the same pinned model files and normalized coordinates.
 
 The Kotlin detection, rotated-rectangle expansion, perspective crop and greedy CTC decoder are independently implemented. BGR normalization and the model's embedded character dictionary follow the fixed model contract. This is not a verbatim port of RapidOCR's Python detector postprocessor and does not implement semantic bubble detection.
 

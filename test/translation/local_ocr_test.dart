@@ -43,12 +43,15 @@ ResponseBody reply(List<Map<String, dynamic>> translations) =>
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  for (final platform in [TargetPlatform.android, TargetPlatform.windows]) {
+  for (final platform in [
+    TargetPlatform.android,
+    TargetPlatform.windows,
+    TargetPlatform.linux
+  ]) {
     test('new and legacy settings use the default for $platform', () {
       debugDefaultTargetPlatformOverride = platform;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
-      final expected =
-          platform == TargetPlatform.android ? 'localOcr' : 'vision';
+      final expected = platform == TargetPlatform.linux ? 'vision' : 'localOcr';
       expect(const TranslationSettings().imageBackend, expected);
       for (final data in <Map<String, dynamic>>[
         {},

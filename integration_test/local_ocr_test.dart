@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Offline Android native-model test. Seed the two documented models into the
+// Windows tests copy the two pinned models from BABEL_TEST_MODEL_DIR.
+// For Android, seed the two documented models into the
 // debug app's no_backup/bilingual-ocr-v1 directory before running this test.
 import 'dart:async';
 import 'dart:convert';
@@ -20,7 +21,30 @@ import 'package:jhentai/src/translation/translation_image_layer.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  testWidgets('Android settings default to local OCR and show model state',
+  if (Platform.isWindows) {
+    setUpAll(() async {
+      final source = Platform.environment['BABEL_TEST_MODEL_DIR'];
+      final destination =
+          Directory((await localOcr.status())['directory'] as String);
+      if (await destination.exists()) {
+        throw StateError('Use a disposable Windows profile for native tests.');
+      }
+      if (source == null || source.isEmpty) {
+        if (Platform.environment['GITHUB_ACTIONS'] == 'true') {
+          await localOcr.install(CancelToken(), (_) {});
+          return;
+        }
+        throw StateError(
+            'Set BABEL_TEST_MODEL_DIR to a directory of pinned test models.');
+      }
+      await destination.create(recursive: true);
+      for (final asset in localOcrAssets) {
+        await File('$source/${asset.name}')
+            .copy('${destination.path}/${asset.name}');
+      }
+    });
+  }
+  testWidgets('Reader settings default to local OCR and show model state',
       (tester) async {
     await translationStore.load();
     final before = translationStore.settings;
@@ -33,7 +57,13 @@ void main() {
           find.byKey(const Key('translation-imageBackend')));
       expect(field.initialValue, 'localOcr');
       expect(find.text('本地 OCR + 文本翻译（默认）'), findsOneWidget);
-      expect(find.text('OCR 模型已下载（运行前再次校验）'), findsOneWidget);
+      final modelStatus = find.text('OCR 模型已下载（运行前再次校验）');
+      await tester.scrollUntilVisible(modelStatus, 180,
+          scrollable: find
+              .descendant(
+                  of: find.byType(ListView), matching: find.byType(Scrollable))
+              .first);
+      expect(modelStatus, findsOneWidget);
       expect(tester.takeException(), isNull);
     } finally {
       await tester.pumpWidget(const SizedBox());
@@ -41,7 +71,7 @@ void main() {
     }
   });
   testWidgets(
-      'real Android OCR, crop, cancellation, integrity and text-only reader overlay',
+      'real local OCR, crop, cancellation, integrity and text-only reader overlay',
       (tester) async {
     expect((await localOcr.status())['ready'], true,
         reason: 'Seed the pinned model files before this test.');
@@ -60,7 +90,8 @@ void main() {
     }
 
     write('HELLO WORLD', const Offset(60, 80));
-    write('こんにちは', const Offset(60, 330));
+    final secondLine = Platform.isWindows ? 'GOOD DAY' : 'こんにちは';
+    write(secondLine, const Offset(60, 330));
     final picture = recorder.endRecording();
     final fixture = await picture.toImage(800, 600);
     picture.dispose();
@@ -69,10 +100,16 @@ void main() {
     debugPrint(
         'Native OCR fixture: ${timer.elapsedMilliseconds} ms, ${lines.map((l) => l.text).toList()}');
     expect(lines.any((l) => l.text.contains('HELLO')), true);
-    expect(lines.any((l) => l.text.contains('こんにちは')), true);
-    debugPrint((await File('/proc/self/status').readAsLines())
-        .where((line) => line.startsWith('VmHWM:') || line.startsWith('VmRSS:'))
-        .join('; '));
+    expect(
+        lines.any(
+            (l) => l.text.contains(Platform.isWindows ? 'GOOD' : secondLine)),
+        true);
+    if (Platform.isAndroid) {
+      debugPrint((await File('/proc/self/status').readAsLines())
+          .where(
+              (line) => line.startsWith('VmHWM:') || line.startsWith('VmRSS:'))
+          .join('; '));
+    }
     for (final line in lines) {
       expect(line.bounds.left, inInclusiveRange(0, 1));
       expect(line.bounds.bottom, inInclusiveRange(0, 1));
@@ -80,7 +117,10 @@ void main() {
     }
     final cropped = await localOcr.recognize(fixture, CancelToken(),
         crop: const Rect.fromLTWH(0, .45, 1, .4));
-    expect(cropped.any((l) => l.text.contains('こんにちは')), true);
+    expect(
+        cropped.any(
+            (l) => l.text.contains(Platform.isWindows ? 'GOOD' : secondLine)),
+        true);
     expect(cropped.any((l) => l.text.contains('HELLO')), false);
     expect(cropped.first.bounds.top, greaterThan(.45));
 
@@ -165,7 +205,7 @@ void main() {
       expect(controller.current.bubbles, isNotEmpty);
       expect(find.text('离线测试译文'), findsWidgets);
       expect(requests, greaterThan(0));
-      debugPrint('DEFAULT_ANDROID_OCR_TEXT_ONLY=passed');
+      debugPrint('DEFAULT_LOCAL_OCR_TEXT_ONLY=passed');
     } finally {
       await tester.pumpWidget(const SizedBox());
       controller.dispose();

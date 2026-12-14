@@ -97,7 +97,7 @@ class ReadPageLogic extends GetxController with WidgetsBindingObserver, GalleryI
         throw token.cancelError!;
       }
       if (isClosed || failed() || DateTime.now().isAfter(deadline)) {
-        throw const TranslationFailure('图片信息加载失败或超时，请稍后重试。');
+        throw const TranslationFailure('图片信息加载失败或超时，请稍后重试。', retryable: true);
       }
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }

@@ -190,23 +190,24 @@ class TranslationClient {
       final decoded = parseJsonContent(raw);
       final dynamic items = decoded is Map ? decoded['translations'] : decoded;
       if (items is! List || items.length != batch.length) {
-        throw const TranslationFailure('OCR 译文不完整，请框选重试。');
+        throw const TranslationFailure('OCR 译文不完整，请框选重试。', retryable: true);
       }
       final byId = <int, TranslationBubble>{};
       for (final item in items) {
         if (item is! Map) {
-          throw const TranslationFailure('OCR 译文格式无效。');
+          throw const TranslationFailure('OCR 译文格式无效。', retryable: true);
         }
         final id = int.tryParse('${item['id']}');
         if (id == null ||
             id < 0 ||
             id >= batch.length ||
             byId.containsKey(id)) {
-          throw const TranslationFailure('OCR 译文编号无效。');
+          throw const TranslationFailure('OCR 译文编号无效。', retryable: true);
         }
         final text = validText(item['translated']);
         if (copiedForeignProse(batch[id].text, text, settings.targetLang)) {
-          throw const TranslationFailure('模型照抄了 OCR 原文，请重试或更换文本模型。');
+          throw const TranslationFailure('模型照抄了 OCR 原文，请重试或更换文本模型。',
+              retryable: true);
         }
         byId[id] = TranslationBubble.fromResult(batch[id].text, text,
             batch[id].bounds, settings.useContext ? item['terms'] : null);
@@ -283,11 +284,14 @@ class TranslationClient {
     if (data is! Map ||
         data['choices'] is! List ||
         (data['choices'] as List).isEmpty) {
-      throw const TranslationFailure('模型响应为空，请更换模型或重试。');
+      throw const TranslationFailure('模型响应为空，请更换模型或重试。', retryable: true);
     }
     final choice = data['choices'][0];
+    if (choice is Map && choice['finish_reason'] == 'content_filter') {
+      throw const TranslationFailure('模型未接受本次内容。');
+    }
     if (choice is! Map || choice['message'] is! Map) {
-      throw const TranslationFailure('模型响应格式无效。');
+      throw const TranslationFailure('模型响应格式无效。', retryable: true);
     }
     if (choice['finish_reason'] == 'length') {
       throw const TranslationFailure('输出达到 1500 Token 上限，请使用框选或缩短文本。');
@@ -310,7 +314,7 @@ class TranslationClient {
     if (content is! String ||
         content.trim().isEmpty ||
         content.length > 100000) {
-      throw const TranslationFailure('模型没有返回有效内容。');
+      throw const TranslationFailure('模型没有返回有效内容。', retryable: true);
     }
     return content;
   }
@@ -364,7 +368,10 @@ class TranslationClient {
             continue;
           }
           // Never expose DioException.toString(): it may contain credentials or private content.
-          throw TranslationFailure(_statusMessage(status), status: status);
+          throw TranslationFailure(_statusMessage(status),
+              status: status,
+              retryable:
+                  status == null && e.type != DioExceptionType.badCertificate);
         }
       }
     });

@@ -6,7 +6,8 @@ import 'dart:ui';
 class TranslationFailure implements Exception {
   final String message;
   final int? status;
-  const TranslationFailure(this.message, {this.status});
+  final bool retryable;
+  const TranslationFailure(this.message, {this.status, this.retryable = false});
   @override
   String toString() => message;
 }
@@ -92,7 +93,7 @@ dynamic parseJsonContent(String content) {
   try {
     return jsonDecode(text);
   } catch (_) {
-    throw const TranslationFailure('译文格式无效，请重试或减少本次内容。');
+    throw const TranslationFailure('译文格式无效，请重试或减少本次内容。', retryable: true);
   }
 }
 
@@ -100,7 +101,7 @@ String validText(dynamic value, {bool allowEmpty = false}) {
   if (value is! String ||
       (!allowEmpty && value.trim().isEmpty) ||
       value.length > 6000) {
-    throw const TranslationFailure('模型未返回有效译文，请重试。');
+    throw const TranslationFailure('模型未返回有效译文，请重试。', retryable: true);
   }
   return value.trim();
 }

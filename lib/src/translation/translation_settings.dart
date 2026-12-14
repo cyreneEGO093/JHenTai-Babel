@@ -11,7 +11,7 @@ class TranslationSettings {
   final String? _imageBackend;
 
   // Keep an explicit choice across upgrades. An absent or unknown mode must
-  // never opt an Android reader into uploading page images.
+  // never opt a local OCR reader into uploading page images.
   String get imageBackend => switch (_imageBackend) {
         'vision' => 'vision',
         'localOcr' => 'localOcr',
@@ -29,6 +29,9 @@ class TranslationSettings {
   final double toolScale;
   final bool useContext;
   final bool savePages;
+  final int ocrThreads;
+  final int pretranslatePages;
+  final bool autoRetry;
   // Ephemeral, scoped to the current work. Never serialize into preferences.
   final String dialogueHints;
 
@@ -49,6 +52,9 @@ class TranslationSettings {
     this.toolScale = 1,
     this.useContext = false,
     this.savePages = false,
+    this.ocrThreads = 0,
+    this.pretranslatePages = 3,
+    this.autoRetry = true,
     this.dialogueHints = '',
   }) : _imageBackend = imageBackend;
 
@@ -65,6 +71,9 @@ class TranslationSettings {
     return TranslationSettings(
       useContext: value['useContext'] == true,
       savePages: value['savePages'] == true,
+      ocrThreads: number('ocrThreads', 0, 0, 8).toInt(),
+      pretranslatePages: number('pretranslatePages', 3, 1, 20).toInt(),
+      autoRetry: value['autoRetry'] != false,
       dialogueHints: dialogueHints,
       baseUrl: read('baseUrl', defaults.baseUrl),
       apiKey: apiKey,
@@ -88,6 +97,9 @@ class TranslationSettings {
         'baseUrl': baseUrl,
         'useContext': useContext,
         'savePages': savePages,
+        'ocrThreads': ocrThreads,
+        'pretranslatePages': pretranslatePages,
+        'autoRetry': autoRetry,
         'textModel': textModel,
         'visionModel': visionModel,
         'imageBackend': imageBackend,

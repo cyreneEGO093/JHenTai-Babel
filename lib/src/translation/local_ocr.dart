@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import 'dart:async';
+import 'dart:convert';
+import 'dart:isolate';
+import 'package:path_provider/path_provider.dart';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -11,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'translation_models.dart';
 
 part 'manga_layout.dart';
+part 'windows_ocr.dart';
 
 class OcrLine {
   final String text;
@@ -214,11 +218,16 @@ class LocalOcrService {
   LocalOcrService(
       {this.channel = const MethodChannel('bilingual_lite/local_ocr')});
   bool get supported =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.windows);
   bool get busy => _busy;
   Future<Map<Object?, Object?>> status() async {
     if (!supported) {
       return {'ready': false};
+    }
+    if (defaultTargetPlatform == TargetPlatform.windows) {
+      return _windowsStatus();
     }
     return await channel.invokeMapMethod<Object?, Object?>('status') ??
         {'ready': false};
@@ -329,14 +338,20 @@ class LocalOcrService {
   }
 
   Future<List<OcrLine>> recognize(ui.Image image, CancelToken token,
-      {ui.Rect? crop, void Function(String)? progress}) async {
+      {ui.Rect? crop, void Function(String)? progress, int threads = 0}) async {
     if (!supported) {
-      throw const TranslationFailure('本地 OCR 目前仅支持 Android。');
+      throw const TranslationFailure('本地 OCR 目前支持 Android 和 Windows。');
     }
     if (_busy) {
       throw const TranslationFailure('请等待模型下载或上一项 OCR 完成。');
     }
     _busy = true;
+    final workers = (threads == 0 ? 4 : threads)
+        .clamp(1, Platform.numberOfProcessors.clamp(1, 8))
+        .toInt();
+    final desktop = defaultTargetPlatform == TargetPlatform.windows
+        ? _WindowsOcr(token, workers)
+        : null;
     String? active;
     var finished = false;
     unawaited(token.whenCancel.then((_) async {
@@ -355,7 +370,7 @@ class LocalOcrService {
       final lines = <OcrLine>[];
       for (var i = 0; i < tiles.length; i++) {
         checkOcrCancellation(token);
-        progress?.call('手机本地识别 ${i + 1}/${tiles.length}（图片不上传）');
+        progress?.call('本地识别 ${i + 1}/${tiles.length}（图片不上传）');
         final t = tiles[i];
         final source = ui.Rect.fromLTRB(
             (t.left * image.width).roundToDouble(),
@@ -372,6 +387,12 @@ class LocalOcrService {
         try {
           part = await picture.toImage(
               source.width.round(), source.height.round());
+          if (desktop != null) {
+            final rows = await desktop.tile(part);
+            checkOcrCancellation(token);
+            lines.addAll(parseOcrLines(rows, t));
+            continue;
+          }
           final data = await part.toByteData(format: ui.ImageByteFormat.png);
           if (data == null) {
             throw const TranslationFailure('无法读取 OCR 图片。');
@@ -380,6 +401,7 @@ class LocalOcrService {
           active = 'ocr-${++_sequence}';
           final result = await channel.invokeMethod<Object?>('recognize', {
             'id': active,
+            'threads': workers,
             'bytes':
                 data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes)
           });
@@ -399,6 +421,7 @@ class LocalOcrService {
       return result;
     } finally {
       finished = true;
+      await desktop?.close();
       _busy = false;
     }
   }

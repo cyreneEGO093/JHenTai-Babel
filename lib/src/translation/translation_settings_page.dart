@@ -25,6 +25,8 @@ class _TranslationSettingsPageState extends State<TranslationSettingsPage> {
   bool _loaded = false;
   bool _useContext = false;
   bool _savePages = false;
+  int _threads = 0, _ahead = 3;
+  bool _autoRetry = true;
 
   Future<void> _clearCache() async {
     final consent = await showDialog<bool>(
@@ -126,6 +128,9 @@ class _TranslationSettingsPageState extends State<TranslationSettingsPage> {
       setState(() {
         _useContext = settings.useContext;
         _savePages = settings.savePages;
+        _threads = settings.ocrThreads;
+        _ahead = settings.pretranslatePages;
+        _autoRetry = settings.autoRetry;
         _opacity = settings.opacity;
         _fontSize = settings.fontSize;
         _scale = settings.toolScale;
@@ -201,6 +206,9 @@ class _TranslationSettingsPageState extends State<TranslationSettingsPage> {
           if (entry.key != 'apiKey') entry.key: entry.value.text.trim(),
         'useContext': _useContext,
         'savePages': _savePages,
+        'ocrThreads': _threads,
+        'pretranslatePages': _ahead,
+        'autoRetry': _autoRetry,
         'opacity': _opacity,
         'fontSize': _fontSize,
         'toolScale': _scale,
@@ -318,7 +326,7 @@ class _TranslationSettingsPageState extends State<TranslationSettingsPage> {
                               const DropdownMenuItem(
                                   value: 'localOcr',
                                   enabled: false,
-                                  child: Text('本地 OCR（仅 Android）')),
+                                  child: Text('本地 OCR（当前平台不可用）')),
                           ],
                           onChanged: (value) {
                             if (value != null) {
@@ -330,7 +338,7 @@ class _TranslationSettingsPageState extends State<TranslationSettingsPage> {
                         if (localOcr.supported) ...[
                           const SizedBox(height: 12),
                           const Text(
-                              '本地 OCR 在手机上识字，翻译只发送文字及翻译配置。首次使用请点「下载／校验模型」，从 ModelScope 下载约 30 MB。识字可离线，翻译仍需 API。复杂排版可能漏字，识别失败时不会自动上传图片。'),
+                              '本地 OCR 在设备上识字，翻译只发送文字及翻译配置。首次使用请点「下载／校验模型」，从 ModelScope 下载约 30 MB。识字可离线，翻译仍需 API。复杂排版可能漏字，识别失败时不会自动上传图片。'),
                           Text(_modelsReady
                               ? 'OCR 模型已下载（运行前再次校验）'
                               : '尚未下载完整 OCR 模型'),
@@ -386,6 +394,56 @@ class _TranslationSettingsPageState extends State<TranslationSettingsPage> {
                                 icon: const Icon(Icons.delete_outline),
                                 onPressed: _clearCache,
                                 label: const Text('清空所有作品的本地译文'))),
+                        const Divider(),
+                        if (localOcr.supported)
+                          DropdownButtonFormField<int>(
+                            key: const Key('ocr-threads'),
+                            isExpanded: true,
+                            initialValue: _threads,
+                            decoration: const InputDecoration(
+                                labelText: '本地 OCR 线程数',
+                                helperText: '只影响识字速度。线程越多，功耗和发热可能越高。',
+                                helperMaxLines: 2),
+                            items: [
+                              const DropdownMenuItem(
+                                  value: 0, child: Text('自动（最多 4 线程）')),
+                              for (int n = 1; n <= 8; n++)
+                                DropdownMenuItem(
+                                    value: n, child: Text('$n 线程')),
+                            ],
+                            onChanged: (v) {
+                              if (v != null) {
+                                setState(() => _threads = v);
+                              }
+                            },
+                          ),
+                        const SizedBox(height: 12),
+                        DropdownButtonFormField<int>(
+                          key: const Key('pretranslate-pages'),
+                          isExpanded: true,
+                          initialValue: _ahead,
+                          decoration:
+                              const InputDecoration(labelText: '每次预翻后续张数'),
+                          items: [
+                            for (int n = 1; n <= 20; n++)
+                              DropdownMenuItem(value: n, child: Text('$n 张'))
+                          ],
+                          onChanged: (v) {
+                            if (v != null) {
+                              setState(() => _ahead = v);
+                            }
+                          },
+                        ),
+                        SwitchListTile.adaptive(
+                          key: const Key('auto-retry'),
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('整页翻译自动优先重试'),
+                          subtitle: const Text(
+                              '临时加载或翻译失败时，每张最多自动补试一次，可能产生额外 API 费用。'),
+                          value: _autoRetry,
+                          onChanged: (v) => setState(() => _autoRetry = v),
+                        ),
+                        const Divider(),
                         Text('遮罩不透明度：${(_opacity * 100).round()}%'),
                         Slider(
                             value: _opacity,

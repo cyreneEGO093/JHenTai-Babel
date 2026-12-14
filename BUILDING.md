@@ -27,7 +27,11 @@ flutter test test/translation
 flutter build windows -t lib/src/main.dart --release
 ```
 
-输出为 `build/windows/x64/runner/Release/`。分发时保留整个目录的 EXE、DLL 和 data，并附上 LICENSE、NOTICE、LICENSES 及对应源码包。若目标系统缺少 VC++ 运行库，需要安装微软官方 x64 Visual C++ Redistributable。
+Windows 本地识别由 `windows/ocr` 下的 C++17 进程处理。CMake 会下载并校验 ONNX Runtime 1.30.0 官方 x64 压缩包。离线构建时可设置环境变量 `BABEL_ORT_ARCHIVE` 为本地完整 ZIP 路径。校验值见 `windows/ocr/CMakeLists.txt`。
+
+在一次性 Windows 测试账户中将 `BABEL_TEST_MODEL_DIR` 指向两个已校验模型所在目录，然后运行 `flutter test integration_test/local_ocr_test.dart -d windows`。测试会复制模型到应用目录，检查文字、坐标、取消、模型完整性与纯文本请求。为防覆盖已有模型，目标目录必须尚未创建。
+
+输出为 `build/windows/x64/runner/Release/`。分发时保留整个目录的 EXE、DLL、ocr 和 data，并附上 LICENSE、NOTICE、LICENSES 及对应源码包。若目标系统缺少 VC++ 运行库，需要安装微软官方 x64 Visual C++ Redistributable。
 
 ## Android
 
@@ -45,7 +49,7 @@ flutter build apk -t lib/src/main.dart --release --split-per-abi --target-platfo
 
 输出位于 `build/app/outputs/flutter-apk/`。普通 Android 手机通常使用 arm64-v8a 包。独立应用 ID 为 `io.github.cyreneego093.jhentai.bilingual`；同一衍生版的后续更新需使用同一签名证书。签名与 ZIP 时间戳可导致字节差异，不影响从同一源码复现功能。
 
-Android OCR 实验版新增 Maven 依赖 ONNX Runtime Android `1.30.0` 与 OpenCV `4.12.0`，由 Gradle 下载。构建无需 OCR 模型或 Python；模型只在用户主动下载时存入应用私有目录。来源、版本与模型哈希见 `LICENSES/local-ocr/README.md`。发布仅 Android 的实验版时，给下方打包命令添加 `--android-only`，避免把旧 Windows 包当成本次构建。
+Android 本地 OCR 使用 Maven 依赖 ONNX Runtime Android `1.30.0` 与 OpenCV `4.12.0`，由 Gradle 下载。构建无需 OCR 模型或 Python；模型只在用户主动下载时存入应用私有目录。来源、版本与模型哈希见 `LICENSES/local-ocr/README.md`。发布仅 Android 的实验版时，给下方打包命令添加 `--android-only`，避免把旧 Windows 包当成本次构建。
 
 保留 `android/app/proguard-rules.pro` 的 JNI 保留规则；ONNX Runtime 的正式构建要求见 https://onnxruntime.ai/docs/build/android.html 。应用清单主动移除 ONNX Runtime 的遥测初始化 provider，推理前调用 `setTelemetry(false)`；最终合并清单应无该 provider。
 
